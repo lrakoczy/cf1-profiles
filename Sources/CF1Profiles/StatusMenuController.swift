@@ -43,13 +43,26 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
 
     // MARK: - Icon
 
+    /// The fan is on: it advertises, or one of our sessions is talking to it.
+    private var fanOn: Bool { straps.isFanOn || controller.isBusy }
+
+    /// Off: a dimmed fan. On: the fan and the rider set on it ("?" for a strap without a profile).
+    /// While checking: the fan with an "A" badge. After a problem: a warning sign.
     private func updateIcon() {
         guard let button = statusItem.button else { return }
         let symbol: String
+        var dimmed = false
         switch controller.state {
         case .running, .waitingToRetry: symbol = "fan.badge.automatic"
         case .idle:
-            if let r = controller.lastResult, Self.isProblem(r) { symbol = "exclamationmark.triangle" } else { symbol = "fan" }
+            if !fanOn {
+                symbol = "fan"
+                dimmed = true
+            } else if let r = controller.lastResult, Self.isProblem(r) {
+                symbol = "exclamationmark.triangle"
+            } else {
+                symbol = "fan"
+            }
         }
         let description = L("icon.description", "CF1 Profiles")
         let image = [symbol, "fan", "wind"].lazy.compactMap {
@@ -57,8 +70,22 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
         }.first
         image?.isTemplate = true
         button.image = image
-        button.title = image == nil ? "F1" : ""
-        button.toolTip = [description, currentProfileText].compactMap { $0 }.joined(separator: " – ")
+        button.imagePosition = .imageLeading
+        button.appearsDisabled = dimmed
+        let rider = fanOn ? riderShortName : nil
+        button.title = rider.map { " " + $0 } ?? (image == nil ? "F1" : "")
+        button.toolTip = [description, fanStateText, currentProfileText].compactMap { $0 }.joined(separator: " – ")
+    }
+
+    /// Name of the rider whose strap is paired in the fan, as far as this Mac knows.
+    private var riderShortName: String? {
+        guard let id = controller.lastResult?.pairedAntID else { return nil }
+        return store.profile(antID: id)?.name ?? "?"
+    }
+
+    private var fanStateText: String {
+        fanOn ? L("fan.on", "Fan on")
+              : L("fan.off", "Fan off or connected to another device")
     }
 
     private static func isProblem(_ r: SessionResult) -> Bool {
@@ -74,6 +101,7 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
         menu.removeAllItems()
 
         menu.addItem(infoItem(statusText))
+        menu.addItem(infoItem(fanStateText, small: true))
         for line in detailLines {
             menu.addItem(infoItem(line, small: true))
         }
@@ -177,6 +205,10 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
             case .noStrapFound: return L("status.noStrap", "No known strap is transmitting – kept %@", name)
             case .pairFailed(let id): return L("status.pairFailed", "The fan did not connect to strap %ld", id)
             case .scanned: return L("status.ready", "Ready")
+            case .checked:
+                return r.pairedAntID == nil
+                    ? L("status.checkedNone", "No HR strap is paired in the fan")
+                    : L("status.checked", "Fan set to %@", name)
             case .fanNotFound: return L("status.fanNotFound", "Fan not found – is it on and disconnected from the phone app?")
             case .failed(let message): return "⚠︎ \(message)"
             }
@@ -197,12 +229,13 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
                     case .applied: lines.append(L("detail.rangeApplied", "Set %@", text))
                     case .alreadySet: lines.append(L("detail.rangeSet", "Already set: %@", text))
                     case .noConfirmation: lines.append(L("detail.rangeNoConfirm", "⚠︎ Sent %@, the fan did not confirm it", text))
+                    case .differs: lines.append(L("detail.rangeDiffers", "⚠︎ Not set on the fan: %@", text))
                     case .notNeeded, .unknownFanState: break
                     }
                 }
             }
         }
-        if r.pairedAntID != nil, !r.pairedConnected, r.outcome != .noStrapFound {
+        if r.pairedAntID != nil, !r.pairedConnected, r.outcome != .noStrapFound, r.outcome != .checked {
             lines.append(L("detail.notConnected", "The strap is paired but not transmitting yet"))
         }
         if let date = controller.lastResultDate {

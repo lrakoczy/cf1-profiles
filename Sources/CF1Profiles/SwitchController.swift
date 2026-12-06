@@ -18,6 +18,8 @@ final class SwitchController {
     private(set) var lastResult: SessionResult? { didSet { onChange?() } }
     private(set) var lastResultDate: Date?
     var onChange: (() -> Void)?
+    /// Every finished session, including scans and failed reads (lastResult keeps only some).
+    var onSessionFinished: ((SessionResult) -> Void)?
 
     static let retryInterval: TimeInterval = 30
     static let maxRetries = 10
@@ -32,7 +34,7 @@ final class SwitchController {
     private var session: FanSession?
     private var retryTimer: Cancellable?
     private var scanCompletion: ((SessionResult) -> Void)?
-    private var pending: (reason: String, retry: Bool)?
+    private var pending: (reason: String, retry: Bool, readOnly: Bool)?
     private var pendingTimer: Cancellable?
 
     init(store: ProfileStore, scheduler: Scheduler = MainQueueScheduler(), timing: SessionTiming = SessionTiming(),
@@ -58,9 +60,20 @@ final class SwitchController {
     /// `requestDelay` are merged; a request arriving while a session runs is carried out after it.
     func requestAuto(reason: String, retry: Bool) {
         if let p = pending {
-            pending = ("\(p.reason); \(reason)", p.retry || retry)
+            pending = ("\(p.reason); \(reason)", p.retry || retry, false)
         } else {
-            pending = (reason, retry)
+            pending = (reason, retry, false)
+        }
+        schedulePending()
+    }
+
+    /// Reads what is set on the fan (paired strap, ranges) without changing anything. Merged like
+    /// `requestAuto`; an automatic switch requested meanwhile reads the fan anyway.
+    func requestRead(reason: String) {
+        if let p = pending {
+            pending = ("\(p.reason); \(reason)", p.retry, p.readOnly)
+        } else {
+            pending = (reason, false, true)
         }
         schedulePending()
     }
@@ -74,7 +87,12 @@ final class SwitchController {
         pendingTimer = nil
         guard session == nil, let p = pending else { return }   // a running session fires it when it ends
         pending = nil
-        runAuto(reason: p.reason, retry: p.retry)
+        if p.readOnly {
+            log.notice("Reading the fan: \(p.reason, privacy: .public)")
+            run(.read, attempt: 0)
+        } else {
+            runAuto(reason: p.reason, retry: p.retry)
+        }
     }
 
     func force(_ profile: Profile) {
@@ -123,16 +141,19 @@ final class SwitchController {
 
     private func finished(_ result: SessionResult, mode: SessionMode, attempt: Int) {
         session = nil
-        lastResultDate = Date()
         log.notice("Result: \(String(describing: result.outcome), privacy: .public), power \(String(describing: result.power), privacy: .public), paired \(result.pairedAntID.map(String.init) ?? "-", privacy: .public)")
 
         if mode == .scan {
             let completion = scanCompletion
             scanCompletion = nil
             completion?(result)
+        } else if mode == .read, result.outcome != .checked {
+            // The phone app may be connected: keep showing what we knew.
         } else {
+            lastResultDate = Date()
             lastResult = result
         }
+        onSessionFinished?(result)
 
         let retryable = result.outcome == .noStrapFound || result.outcome == .fanNotFound
         if mode == .auto, attempt > 0, retryable, attempt < Self.maxRetries {
@@ -182,11 +203,15 @@ final class StrapTriggers {
 
     /// The fan was just turned on: if a rider is already wearing a strap, make sure the fan uses it
     /// (and that rider's ranges) instead of waiting for a strap to be put on or taken off.
+    /// Otherwise just read what is set on the fan, so the menu bar shows the right rider (the other
+    /// Mac or the CYCplus app may have changed it).
     func fanTurnedOn(present: Set<Int>) {
-        guard prefs.autoSwitch else { return }
         let known = Set(store.profiles.map(\.antID))
-        guard !present.isDisjoint(with: known) else { return }
-        controller.requestAuto(reason: "fan turned on", retry: true)
+        if prefs.autoSwitch, !present.isDisjoint(with: known) {
+            controller.requestAuto(reason: "fan turned on", retry: true)
+        } else {
+            controller.requestRead(reason: "fan turned on")
+        }
     }
 
     /// Sleep is blocked while a strap with a profile is transmitting.

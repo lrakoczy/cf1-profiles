@@ -32,12 +32,31 @@ A run takes 2–30 seconds, depending on whether a search is needed.
 
 To hand the fan over on purpose, use **Switch To → rider** in the menu. That is the only way a connected strap is replaced.
 
+## Menu bar icon
+
+| Icon | Meaning |
+|---|---|
+| dimmed fan | the fan is off, or connected to another device (e.g. the CYCplus phone app) |
+| fan + name, e.g. "Asia" | the fan is on and this rider's strap is paired in it |
+| fan + "?" | the fan is on and a strap without a profile is paired |
+| fan with an "A" badge | checking or switching the fan right now, or waiting to retry |
+| warning sign | the last check failed; the menu says why |
+
+"On" means the fan is advertising over Bluetooth: it does so about every 3 s while it is on and nothing is connected to it, so 30 s of silence counts as off. While CF1 Profiles itself talks to the fan, it counts as on.
+
+The name is the rider **as far as this Mac knows**. The fan does not say in its advertisement which strap is paired; that takes a connection. So the name comes from this Mac's last check, and it is refreshed:
+
+- after every automatic switch, **Detect Rider Now** and **Switch To**;
+- when the fan is turned on (see below). If nobody wears a known strap, or automatic switching is off, this is a **read-only check**: about 5 s connected, reading the paired strap and the ranges, changing nothing. Meanwhile the CYCplus phone app cannot connect to the fan.
+
+The other Mac or the CYCplus app may change the fan in between; the menu shows when this Mac last checked. Both Macs hear the same straps and check the fan on their own, and a CYCplus app connected for more than 2 minutes counts as the fan turning on once it disconnects, so the name is rarely out of date. If the read-only check does not reach the fan, the last known rider stays.
+
 ## When it runs
 
 Menu: *Switch Automatically*, on by default. It does not matter where the training app runs (usually MyWhoosh on a phone): CF1 Profiles only listens to Bluetooth advertisements. See [Listening to the straps and the fan](#listening-to-the-straps-and-the-fan).
 
 - **When a strap is put on or taken off.**
-- **When the fan is turned on** while a known strap is already worn.
+- **When the fan is turned on** while a known strap is already worn. Without one, the fan is only read (see [Menu bar icon](#menu-bar-icon)).
 - **Detect Rider Now** in the menu.
 - **Switch To → rider** in the menu switches to that rider's strap and ranges, even if another strap is connected. It takes about 15 s, during which the fan has no HR strap.
 - `pkill -USR1 -x CF1Profiles` runs the automatic switch from a script.
@@ -128,7 +147,7 @@ git push origin v1.0.0
 ./scripts/test.sh
 ```
 
-Runs the logic tests: frame encoding against bytes captured from the CYCplus app, reading ANT+ IDs from strap names, strap and fan presence and the triggers they start, and every session scenario (no change needed, switch, both straps transmitting with either rider connected, a strap that dropped out, no strap, unknown strap, forced switch, rejected pairing, ranges applied / already set / not confirmed, fan not found, retries) against a simulated fan that replays the captured behavior. Bluetooth is never touched.
+Runs the logic tests: frame encoding against bytes captured from the CYCplus app, reading ANT+ IDs from strap names, strap and fan presence and the triggers they start, read-only checks, and every session scenario (no change needed, switch, both straps transmitting with either rider connected, a strap that dropped out, no strap, unknown strap, forced switch, rejected pairing, ranges applied / already set / not confirmed, fan not found, retries) against a simulated fan that replays the captured behavior. Bluetooth is never touched.
 
 ### Manual checklist
 
@@ -144,7 +163,8 @@ Runs the logic tests: frame encoding against bytes captured from the CYCplus app
 10. After a switch, the CYCplus app shows the rider's power and heart rate ranges. Change a range in the CYCplus app, then **Detect Rider Now** → the menu shows "Set …" for that range only.
 11. CYCplus app connected on the phone → "Fan not found".
 12. Fan off, strap B worn, fan paired with A → turn the fan on → within about a minute the fan switches to B by itself (log: "Fan F1_… turned on").
-13. App in `/Applications`, enable Launch at Login → it appears in Login Items and starts after logging in again.
+13. Icon: fan off → dimmed, no name. Turn it on with no strap worn → within about 10 s the icon is no longer dimmed and shows the paired rider's name ("Fan set to …" in the menu). Connect the CYCplus phone app → dimmed again within about 30 s.
+14. App in `/Applications`, enable Launch at Login → it appears in Login Items and starts after logging in again.
 
 ## Diagnostics
 

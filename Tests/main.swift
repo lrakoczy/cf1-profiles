@@ -394,6 +394,22 @@ test("scan: lists straps and restores the previous pairing") {
     check(fan.pairedID == lukasz.antID, "previous strap restored")
 }
 
+test("read: reports the paired strap and the ranges, sends nothing") {
+    let (fan, scheduler) = setup(paired: zona.antID, transmitting: [zona.antID: -50])
+    let r = runSession(fan, scheduler, mode: .read)
+    check(r?.outcome == .checked && r?.pairedAntID == zona.antID && r?.pairedConnected == true, "wife's strap, connected")
+    check(r?.profile == zona, "her profile")
+    check(r?.power == .differs && r?.hr == .differs, "fan still has Łukasz's ranges: \(String(describing: r?.power)) \(String(describing: r?.hr))")
+    check(fan.commands.isEmpty, "no commands: \(fan.commands.map(\.cmd))")
+    check(fan.disconnects == 1, "disconnected")
+    let (fan2, s2) = setup(paired: lukasz.antID)
+    let r2 = runSession(fan2, s2, mode: .read)
+    check(r2?.pairedAntID == lukasz.antID && r2?.pairedConnected == false, "paired, strap not worn")
+    check(r2?.power == .alreadySet && r2?.hr == .alreadySet, "ranges match")
+    let (fan3, s3) = setup(paired: nil)
+    check(runSession(fan3, s3, mode: .read)?.pairedAntID == nil, "no strap paired")
+}
+
 test("fan not reachable → fanNotFound after the connect timeout") {
     let (fan, scheduler) = setup()
     fan.reachable = false
@@ -499,9 +515,13 @@ test("fan counts as turned on after 2 minutes of silence, not after our own sess
     check(f.seen(at: 0) == true, "first advertisement since start")
     check(f.seen(at: 1) == false, "advertising: already on")
     check(f.seen(at: 45) == false, "silent 44 s while we were connected: still on")
-    check(f.isOn(at: 100), "on")
-    check(!f.isOn(at: 200), "off after 2 min of silence")
-    check(f.seen(at: 400) == true, "back after 355 s: turned on")
+    check(f.isOn(at: 70), "icon: on (advertised 25 s ago)")
+    check(!f.isOn(at: 80), "icon: off after 30 s of silence")
+    check(f.seen(at: 100) == false, "advertising again after 55 s: not counted as turned on")
+    check(f.isOn(at: 100), "icon: on again")
+    f.connected(at: 150)
+    check(f.isOn(at: 170), "icon: on while our session was connected")
+    check(f.seen(at: 400) == true, "back after 250 s: turned on")
     f.reset()
     check(f.seen(at: 401) == true, "after Bluetooth was off: counts as turned on")
 }
@@ -583,16 +603,47 @@ test("fan turned on while the wife already wears her strap → fan switches to h
     check(controller.lastResult?.outcome == .switched && fan.pairedID == zona.antID, "switched to wife")
 }
 
-test("fan turned on with nobody wearing a known strap, or automatic switching off → fan left alone") {
-    let (triggers, _, fan, scheduler, _) = makeTriggers("CF1StrapTest9")
+test("fan turned on with nobody wearing a known strap, or automatic switching off → only read") {
+    let (triggers, controller, fan, scheduler, _) = makeTriggers("CF1StrapTest9")
+    fan.pairedID = zona.antID
+    fan.transmitting = [lukasz.antID: -50]
     triggers.fanTurnedOn(present: [])
     triggers.fanTurnedOn(present: [999])
     scheduler.advance(60)
-    check(fan.connects == 0, "no known strap: nothing to do")
-    let (t2, _, fan2, s2, _) = makeTriggers("CF1StrapTest10", autoSwitch: false)
+    check(fan.connects == 1, "one read for both events: \(fan.connects)")
+    check(fan.commands.isEmpty, "nothing changed: \(fan.commands.map(\.cmd))")
+    check(controller.lastResult?.outcome == .checked && controller.lastResult?.pairedAntID == zona.antID, "knows the wife's strap is set")
+    let (t2, c2, fan2, s2, _) = makeTriggers("CF1StrapTest10", autoSwitch: false)
+    fan2.pairedID = zona.antID
+    fan2.transmitting = [lukasz.antID: -50]
     t2.fanTurnedOn(present: [lukasz.antID])
     s2.advance(60)
-    check(fan2.connects == 0, "automatic switching off")
+    check(fan2.commands.isEmpty && fan2.pairedID == zona.antID, "automatic switching off: only read")
+    check(c2.lastResult?.outcome == .checked, "read")
+}
+
+test("a read requested together with a strap event becomes one automatic switch") {
+    let (triggers, controller, fan, scheduler, _) = makeTriggers("CF1StrapTest12")
+    fan.pairedID = lukasz.antID
+    fan.transmitting = [zona.antID: -50]
+    controller.requestRead(reason: "fan turned on")
+    triggers.handle(.appeared(antID: zona.antID), present: [zona.antID])
+    scheduler.advance(60)
+    check(fan.connects == 1 && controller.lastResult?.outcome == .switched, "one session, switched: \(fan.connects)")
+}
+
+test("a read that cannot reach the fan keeps the last known rider") {
+    let (_, controller, fan, scheduler, _) = makeTriggers("CF1StrapTest13")
+    fan.pairedID = zona.antID
+    controller.requestRead(reason: "fan turned on")
+    scheduler.advance(60)
+    check(controller.lastResult?.pairedAntID == zona.antID, "read")
+    fan.reachable = false
+    controller.requestRead(reason: "fan turned on")
+    scheduler.advance(60)
+    check(fan.connects == 2, "tried")
+    check(controller.lastResult?.outcome == .checked && controller.lastResult?.pairedAntID == zona.antID, "still the wife, no warning")
+    check(controller.state == .idle, "no retries for a read")
 }
 
 test("fan turned on while both straps are on → the paired one is kept") {

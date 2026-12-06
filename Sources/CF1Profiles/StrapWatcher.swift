@@ -60,6 +60,9 @@ struct StrapPresence {
 struct FanPresence {
     static let namePrefix = "F1_"          // "F1_E2C6"
     var silenceBeforeOn: TimeInterval = 120
+    /// For the menu bar icon: the fan advertises about every 3 s while it is on and free, so 30 s of
+    /// silence means it is off (or connected to another device).
+    var silenceBeforeOff: TimeInterval = 30
     private(set) var lastSeen: TimeInterval?
 
     /// True when this advertisement means the fan was just turned on.
@@ -69,14 +72,20 @@ struct FanPresence {
         return now - lastSeen > silenceBeforeOn
     }
 
+    /// We were just connected to the fan, so it is on (it is silent while connected).
+    mutating func connected(at now: TimeInterval) {
+        lastSeen = now
+    }
+
     /// Bluetooth stopped (off, sleep): the next advertisement counts as the fan turning on.
     mutating func reset() {
         lastSeen = nil
     }
 
+    /// Whether the fan is advertising, i.e. on and free (for the menu bar icon).
     func isOn(at now: TimeInterval) -> Bool {
         guard let lastSeen else { return false }
-        return now - lastSeen <= silenceBeforeOn
+        return now - lastSeen <= silenceBeforeOff
     }
 }
 
@@ -106,6 +115,23 @@ final class StrapWatcher: NSObject {
         presence.straps.values.sorted { $0.rssi > $1.rssi }
     }
 
+    /// The fan is advertising (on, and not connected to a phone or to us).
+    private(set) var isFanOn = false
+
+    /// A session of ours has just been connected to the fan: it is on, though silent meanwhile.
+    func fanConnected() {
+        fan.connected(at: Date().timeIntervalSinceReferenceDate)
+        updateFanOn()
+    }
+
+    private func updateFanOn() {
+        let on = fan.isOn(at: Date().timeIntervalSinceReferenceDate)
+        guard on != isFanOn else { return }
+        isFanOn = on
+        log.notice("Fan \(on ? "advertising" : "silent", privacy: .public)")
+        onChange?()
+    }
+
     func start() {
         guard !running else { return }
         running = true
@@ -125,6 +151,7 @@ final class StrapWatcher: NSObject {
         timer = nil
         central?.stopScan()
         fan.reset()
+        updateFanOn()
         emit(presence.reset())
     }
 
@@ -135,6 +162,7 @@ final class StrapWatcher: NSObject {
     }
 
     private func tick() {
+        updateFanOn()
         emit(presence.tick(at: Date().timeIntervalSinceReferenceDate))
     }
 
@@ -154,6 +182,7 @@ extension StrapWatcher: CBCentralManagerDelegate {
             if running { startScan() }
         } else {
             fan.reset()
+            updateFanOn()
             emit(presence.reset())
         }
     }
@@ -162,7 +191,9 @@ extension StrapWatcher: CBCentralManagerDelegate {
                         advertisementData: [String: Any], rssi RSSI: NSNumber) {
         let name = advertisementData[CBAdvertisementDataLocalNameKey] as? String ?? peripheral.name
         if let name, name.hasPrefix(FanPresence.namePrefix) {
-            if fan.seen(at: Date().timeIntervalSinceReferenceDate) {
+            let turnedOn = fan.seen(at: Date().timeIntervalSinceReferenceDate)
+            updateFanOn()
+            if turnedOn {
                 log.notice("Fan \(name, privacy: .public) turned on")
                 onFanOn?()
             }

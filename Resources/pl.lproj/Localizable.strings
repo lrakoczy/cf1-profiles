@@ -8,6 +8,7 @@
 "detail.notConnected" = "Pas jest sparowany, ale jeszcze nie nadaje";
 "detail.power" = "moc %ld–%ld W";
 "detail.rangeApplied" = "Ustawiono: %@";
+"detail.rangeDiffers" = "⚠︎ Nie ustawiono na wentylatorze: %@";
 "detail.rangeNoConfirm" = "⚠︎ Wysłano: %@, wentylator nie potwierdził";
 "detail.rangeSet" = "Bez zmian: %@";
 "detail.rangesUnknown" = "Zakresy bez zmian: wentylator nie podał swoich ustawień";
@@ -20,6 +21,8 @@
 "error.noUART" = "wentylator nie ma usługi UART";
 "error.unauthorized" = "Brak dostępu do Bluetooth. Zezwól na niego w Ustawieniach systemowych → Prywatność i ochrona → Bluetooth.";
 "error.unsupported" = "Nieobsługiwane urządzenie: %@";
+"fan.off" = "Wentylator wyłączony lub połączony z innym urządzeniem";
+"fan.on" = "Wentylator włączony";
 "icon.description" = "CF1 Profiles";
 "menu.autoSwitch" = "Przełączaj automatycznie";
 "menu.autoSwitch.help" = "Sprawdza wentylator po założeniu lub zdjęciu pasa przez rowerzystę i po włączeniu wentylatora. Połączony pas nigdy nie jest zastępowany.";
@@ -58,6 +61,8 @@
 "profiles.title" = "CF1 Profiles – jeźdźcy";
 "profiles.unnamed" = "Profil %ld";
 "sleep.reason" = "Jeździec ma założony pas (CF1 Profiles)";
+"status.checked" = "Wentylator ustawiony na: %@";
+"status.checkedNone" = "Wentylator nie ma sparowanego pasa HR";
 "status.connecting" = "Łączenie z wentylatorem…";
 "status.done" = "Gotowe";
 "status.fanNotFound" = "Nie znaleziono wentylatora – czy jest włączony i rozłączony z aplikacją w telefonie?";

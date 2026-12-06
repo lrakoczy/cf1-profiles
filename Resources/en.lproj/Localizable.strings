@@ -8,6 +8,7 @@
 "detail.notConnected" = "The strap is paired but not transmitting yet";
 "detail.power" = "power %ld–%ld W";
 "detail.rangeApplied" = "Set %@";
+"detail.rangeDiffers" = "⚠︎ Not set on the fan: %@";
 "detail.rangeNoConfirm" = "⚠︎ Sent %@, the fan did not confirm it";
 "detail.rangeSet" = "Already set: %@";
 "detail.rangesUnknown" = "Ranges unchanged: the fan did not report its settings";
@@ -20,6 +21,8 @@
 "error.noUART" = "the fan has no UART service";
 "error.unauthorized" = "No Bluetooth permission. Allow it in System Settings → Privacy & Security → Bluetooth.";
 "error.unsupported" = "Unsupported device: %@";
+"fan.off" = "Fan off or connected to another device";
+"fan.on" = "Fan on";
 "icon.description" = "CF1 Profiles";
 "menu.autoSwitch" = "Switch Automatically";
 "menu.autoSwitch.help" = "Checks the fan when a rider's strap is put on or taken off, and when the fan is turned on. A connected strap is never replaced.";
@@ -58,6 +61,8 @@
 "profiles.title" = "CF1 Profiles – Riders";
 "profiles.unnamed" = "Profile %ld";
 "sleep.reason" = "A rider is wearing a heart rate strap (CF1 Profiles)";
+"status.checked" = "Fan set to %@";
+"status.checkedNone" = "No HR strap is paired in the fan";
 "status.connecting" = "Connecting to the fan…";
 "status.done" = "Done";
 "status.fanNotFound" = "Fan not found – is it on and disconnected from the phone app?";

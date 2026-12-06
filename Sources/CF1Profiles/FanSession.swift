@@ -62,6 +62,8 @@ enum SessionMode: Equatable {
     case force(Profile)
     /// Only list the straps that are transmitting, then restore the previous pairing.
     case scan
+    /// Only read which strap is paired and the ranges set; change nothing.
+    case read
 }
 
 enum SessionOutcome: Equatable {
@@ -72,6 +74,8 @@ enum SessionOutcome: Equatable {
     /// The fan did not accept the strap or did not connect to it in time.
     case pairFailed(antID: Int)
     case scanned
+    /// Read only: `pairedAntID` and the ranges tell what is set on the fan.
+    case checked
     case failed(String)
     /// The fan could not be found (it is off, or the CYCplus app on a phone is connected to it).
     case fanNotFound
@@ -83,6 +87,7 @@ enum RangeOutcome: Equatable {
     case alreadySet
     case applied
     case noConfirmation     // sent, but the fan did not report the new range
+    case differs            // read only: the fan has another range than the profile
     case unknownFanState    // the fan did not report its settings
 }
 
@@ -247,6 +252,20 @@ final class FanSession {
             }
         case .scan:
             startSearch()
+        case .read:
+            markPaired(current?.antID, connected: current?.connected ?? false)
+            target = current.flatMap { c in profiles.first { $0.antID == c.antID } }
+            if let profile = target {
+                result.profile = profile
+                if let s = result.settings {
+                    result.power = s.powerMin == profile.powerMin && s.powerMax == profile.powerMax ? .alreadySet : .differs
+                    result.hr = s.hrMin == profile.hrMin && s.hrMax == profile.hrMax ? .alreadySet : .differs
+                } else {
+                    result.power = .unknownFanState
+                    result.hr = .unknownFanState
+                }
+            }
+            finish(.checked)
         }
     }
 
@@ -260,6 +279,8 @@ final class FanSession {
     private func searchDone() {
         guard phase == .searching else { return }
         switch mode {
+        case .read:
+            finish(.checked)          // not reached: read never searches
         case .scan:
             result.outcome = .scanned
             restoreOrFinish()

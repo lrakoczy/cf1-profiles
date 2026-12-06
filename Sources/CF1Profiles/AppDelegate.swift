@@ -27,6 +27,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             onShowProfiles: { [unowned self] in self.profilesWindow.show() },
             onQuit: { NSApp.terminate(nil) })
         controller.onChange = { [weak self] in self?.menuController?.refresh() }
+        controller.onSessionFinished = { [weak self] result in
+            if result.fanName != nil { self?.strapWatcher.fanConnected() }   // it was on, though silent
+        }
         store.onChange = { [weak self] in
             guard let self else { return }
             self.strapTriggers.refresh(present: self.presentStraps)
