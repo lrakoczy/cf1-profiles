@@ -137,6 +137,10 @@ CF1 Profiles can run on both Macs at once, with the same profiles (same ANT+ IDs
 - **Both Macs stay awake** while a known strap they can hear is worn. On a MacBook on battery in another room, turn off *Keep the Mac Awake While a Strap Is Worn* if that matters.
 - A Mac far from the bike may hear a strap less well and think it was taken off; the check that follows keeps the connected strap.
 
+### On a Raspberry Pi
+
+[`pi/`](pi/README.md) has the same switcher as a Linux service with a web page, for a Raspberry Pi left on near the trainer.
+
 ### Running on another Mac
 
 The app is ad-hoc signed, not notarized. On macOS 15 and later, try to open it once, then System Settings → Privacy & Security → **Open Anyway**. On macOS 14, right-click → **Open**. Or:
@@ -234,6 +238,7 @@ docs/PROTOCOL.md             the fan's Bluetooth protocol
 docs/captures/               the fan's traffic from the PacketLogger captures of the CYCplus app
 packets/                     raw captures (not in git)
 tools/                       capture parser and Python prototype
+pi/                          the Raspberry Pi service and web page (Python)
 ```
 
 ## License
