@@ -60,7 +60,7 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
             if !fanOn {
                 dimmed = true
                 image = MenuBarIcon.image(badge: nil, description: description)
-            } else if let r = controller.lastResult, Self.isProblem(r) {
+            } else if let r = controller.lastResult, isProblem(r) {
                 image = NSImage(systemSymbolName: "exclamationmark.triangle", accessibilityDescription: description)
             } else {
                 image = MenuBarIcon.image(badge: riderBadge, description: description)
@@ -86,9 +86,12 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
               : L("fan.off", "Fan off or connected to another device")
     }
 
-    private static func isProblem(_ r: SessionResult) -> Bool {
+    /// "Fan not found" is a problem only while the fan advertises (on and free, yet we could not
+    /// connect). While it is silent it is off, or the other Mac or the phone app is connected to it.
+    private func isProblem(_ r: SessionResult) -> Bool {
         switch r.outcome {
-        case .failed, .fanNotFound, .pairFailed: return true
+        case .failed, .pairFailed: return true
+        case .fanNotFound: return straps.isFanOn
         default: return false
         }
     }
@@ -189,8 +192,11 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
             case .applyingRanges: return L("status.ranges", "Setting the rider's ranges…")
             case .done: return L("status.done", "Done")
             }
-        case .waitingToRetry(let attempt):
-            return L("status.retry", "No strap transmitting yet – retrying (%ld/%ld)", attempt, SwitchController.maxRetries)
+        case .waitingToRetry(let attempt, let max):
+            if controller.lastResult?.outcome == .fanNotFound {
+                return L("status.retryFan", "Fan busy or off – retrying (%ld/%ld)", attempt, max)
+            }
+            return L("status.retry", "No strap transmitting yet – retrying (%ld/%ld)", attempt, max)
         case .idle:
             guard let r = controller.lastResult else {
                 return store.profiles.isEmpty
@@ -211,7 +217,7 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
                 return r.pairedAntID == nil
                     ? L("status.checkedNone", "No HR strap is paired in the fan")
                     : L("status.checked", "Fan set to %@", name)
-            case .fanNotFound: return L("status.fanNotFound", "Fan not found – is it on and disconnected from the phone app?")
+            case .fanNotFound: return L("status.fanNotFound", "Fan not found – it is off, or the phone app or the other Mac is connected to it")
             case .failed(let message): return "⚠︎ \(message)"
             }
         }

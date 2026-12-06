@@ -11,7 +11,7 @@ final class SwitchController {
     enum State: Equatable {
         case idle
         case running(FanSession.Phase)
-        case waitingToRetry(attempt: Int)
+        case waitingToRetry(attempt: Int, of: Int)
     }
 
     private(set) var state = State.idle { didSet { onChange?() } }
@@ -23,8 +23,21 @@ final class SwitchController {
 
     static let retryInterval: TimeInterval = 30
     static let maxRetries = 10
+    /// Attempts of an event-triggered check when the fan is not found: the other Mac or the phone app
+    /// may be connected to it for a moment.
+    static let fanRetries = 3
     /// Strap events are coalesced: putting a strap on can be followed by the other being taken off.
     static let requestDelay: TimeInterval = 5
+    /// Added to `requestDelay` at random, so that two Macs hearing the same event rarely start together.
+    var requestJitter: () -> TimeInterval = { .random(in: 0...10) }
+
+    /// When to run the automatic switch again.
+    private struct Retry {
+        var attempt = 1
+        var max: Int
+        /// Also when no known strap transmits (not only when the fan is not found).
+        var onNoStrap: Bool
+    }
 
     private let log = Logger(subsystem: Log.subsystem, category: "Switch")
     private let makeTransport: () -> FanTransport
@@ -50,14 +63,21 @@ final class SwitchController {
         return false
     }
 
-    /// Automatic switch. With `retry`, tries again every 30 s (up to 10 times) while no known strap transmits.
+    /// Automatic switch. With `retry`, tries again every 30 s (up to 10 times) while the fan is not found
+    /// or no known strap transmits.
     func runAuto(reason: String, retry: Bool = false) {
-        log.notice("Automatic switch: \(reason, privacy: .public)")
-        run(.auto, attempt: retry ? 1 : 0)
+        runAuto(reason: reason, retry: retry ? Retry(max: Self.maxRetries, onNoStrap: true) : nil)
     }
 
-    /// Automatic switch requested by an event (a strap put on or taken off). Requests within
-    /// `requestDelay` are merged; a request arriving while a session runs is carried out after it.
+    private func runAuto(reason: String, retry: Retry?) {
+        log.notice("Automatic switch: \(reason, privacy: .public)")
+        run(.auto, retry: retry)
+    }
+
+    /// Automatic switch requested by an event (a strap put on or taken off, the fan turned on). Requests
+    /// within `requestDelay` are merged; a request arriving while a session runs is carried out after it.
+    /// If the fan is not found it is tried again (`fanRetries` times); with `retry` also while no known
+    /// strap transmits (`maxRetries` times).
     func requestAuto(reason: String, retry: Bool) {
         if let p = pending {
             pending = ("\(p.reason); \(reason)", p.retry || retry, false)
@@ -80,7 +100,7 @@ final class SwitchController {
 
     private func schedulePending() {
         pendingTimer?.cancel()
-        pendingTimer = scheduler.after(Self.requestDelay) { [weak self] in self?.firePending() }
+        pendingTimer = scheduler.after(Self.requestDelay + requestJitter()) { [weak self] in self?.firePending() }
     }
 
     private func firePending() {
@@ -89,15 +109,16 @@ final class SwitchController {
         pending = nil
         if p.readOnly {
             log.notice("Reading the fan: \(p.reason, privacy: .public)")
-            run(.read, attempt: 0)
+            run(.read, retry: nil)
         } else {
-            runAuto(reason: p.reason, retry: p.retry)
+            runAuto(reason: p.reason, retry: p.retry ? Retry(max: Self.maxRetries, onNoStrap: true)
+                                                     : Retry(max: Self.fanRetries, onNoStrap: false))
         }
     }
 
     func force(_ profile: Profile) {
         log.notice("Switch to \(profile.name, privacy: .public)")
-        run(.force(profile), attempt: 0)
+        run(.force(profile), retry: nil)
     }
 
     /// Lists the straps that are transmitting (used when adding a profile).
@@ -106,7 +127,7 @@ final class SwitchController {
     func scan(completion: @escaping (SessionResult) -> Void) -> Bool {
         guard session == nil else { return false }
         scanCompletion = completion
-        run(.scan, attempt: 0)
+        run(.scan, retry: nil)
         return true
     }
 
@@ -118,7 +139,7 @@ final class SwitchController {
         if case .waitingToRetry = state { state = .idle }
     }
 
-    private func run(_ mode: SessionMode, attempt: Int) {
+    private func run(_ mode: SessionMode, retry: Retry?) {
         guard session == nil else {
             log.info("A session is already running – request ignored")
             return
@@ -134,12 +155,12 @@ final class SwitchController {
             if phase != .done { self?.state = .running(phase) }
         }
         session.onFinish = { [weak self] result in
-            self?.finished(result, mode: mode, attempt: attempt)
+            self?.finished(result, mode: mode, retry: retry)
         }
         session.start()
     }
 
-    private func finished(_ result: SessionResult, mode: SessionMode, attempt: Int) {
+    private func finished(_ result: SessionResult, mode: SessionMode, retry: Retry?) {
         session = nil
         log.notice("Result: \(String(describing: result.outcome), privacy: .public), power \(String(describing: result.power), privacy: .public), paired \(result.pairedAntID.map(String.init) ?? "-", privacy: .public)")
 
@@ -155,11 +176,13 @@ final class SwitchController {
         }
         onSessionFinished?(result)
 
-        let retryable = result.outcome == .noStrapFound || result.outcome == .fanNotFound
-        if mode == .auto, attempt > 0, retryable, attempt < Self.maxRetries {
-            state = .waitingToRetry(attempt: attempt)
+        if mode == .auto, let retry, retry.attempt < retry.max,
+           result.outcome == .fanNotFound || (retry.onNoStrap && result.outcome == .noStrapFound) {
+            state = .waitingToRetry(attempt: retry.attempt, of: retry.max)
+            var next = retry
+            next.attempt += 1
             retryTimer = scheduler.after(Self.retryInterval) { [weak self] in
-                self?.run(.auto, attempt: attempt + 1)
+                self?.run(.auto, retry: next)
             }
         } else {
             state = .idle

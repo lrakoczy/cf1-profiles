@@ -41,7 +41,7 @@ To hand the fan over on purpose, use **Switch To → rider** in the menu. That i
 | fan alone | the fan is on, and the paired rider has no badge, or no strap is paired |
 | fan with a "?" badge | the fan is on and a strap without a profile is paired |
 | fan with an "A" badge | checking or switching the fan right now, or waiting to retry |
-| warning sign | the last check failed; the menu says why. A strap that is not worn is not a failure. |
+| warning sign | the last check failed; the menu says why. A strap that is not worn is not a failure, nor is a fan that is off or busy with the other Mac or the phone. |
 
 "On" means the fan is advertising over Bluetooth: it does so about every 3 s while it is on and nothing is connected to it, so 30 s of silence counts as off. While CF1 Profiles itself talks to the fan, it counts as on.
 
@@ -68,10 +68,11 @@ Menu: *Switch Automatically*, on by default. It does not matter where the traini
 
 Heart rate straps also advertise over Bluetooth, and Garmin straps put their ANT+ ID in the advertised name: `HRM200:204518`, `HRMPro+:227435`. CF1 Profiles listens to these advertisements passively (it connects neither to the straps nor to the fan), so it knows which profile's strap is worn without any setup. A Garmin strap only wakes up when worn, so "advertising" means "someone is wearing it".
 
-- **A known strap appears** (its first advertisement) → after 5 s the automatic switch runs. If the other rider is still riding, nothing changes. If the fan is still off, it tries again every 30 s, at most 10 times.
+- **A known strap appears** (its first advertisement) → after 5–15 s the automatic switch runs. If the other rider is still riding, nothing changes. If the fan is still off, it tries again every 30 s, at most 10 times.
 - **A known strap disappears** (no advertisement for 60 s) while another known strap is on → the automatic switch runs, so the fan moves to the strap that is still worn. 60 s, because a strap connected to an app advertises only about every 10 s (measured: HRM 200 connected to MyWhoosh on a phone, 2 advertisements in 20 s), and Garmin straps keep advertising for a while after being taken off.
 - **The fan is turned on** (its first advertisement after more than 2 minutes of silence, or the first one since CF1 Profiles started or Bluetooth came back) while a known strap is worn → the automatic switch runs, with the same retries. This covers putting the strap on first and turning the fan on later. The fan advertises (`F1_E2C6`, service `0x0001`) only while it is on and nothing is connected to it. CF1 Profiles' own checks keep it silent for well under 2 minutes, so they do not count; a CYCplus phone app connected for longer does, and then the check finds nothing to change.
-- Events less than 5 s apart are merged into one check; an event during a check runs another check right after it.
+- Events less than 5 s apart are merged into one check; an event during a check runs another check right after it. A random 0–10 s is added to the 5 s, so two Macs hearing the same event rarely start at the same moment.
+- If the fan is not found (off, or the other Mac or the phone app is connected to it), a check started by an event tries again every 30 s, 3 times in all (10 times after a strap was put on or the fan turned on). The menu says "Fan busy or off – retrying".
 - The menu shows the straps being heard, with their signal strength.
 
 #### How long a hand-over takes
@@ -124,6 +125,17 @@ The script compiles the sources with `swiftc` for `x86_64` and `arm64` (`-target
 The version is taken from git, not from `Resources/Info.plist` (which only holds placeholders): the build script writes the latest `v*` tag as the version, the commit count as the build number and `git describe` (e.g. `v1.0.0-3-gabc1234-dirty`) as the source revision into the built app. The launch log shows all three. `VERSION` and `BUILD_NUMBER` environment variables override the first two.
 
 For Launch at Login, move the app to `/Applications` first.
+
+### Two Macs
+
+CF1 Profiles can run on both Macs at once, with the same profiles (same ANT+ IDs **and** ranges: otherwise each Mac sets its own ranges whenever it checks the fan).
+
+- **A workout is never interrupted.** The fan accepts one Bluetooth connection at a time, so the two Macs never talk to it at once: while one is connected the fan is silent and the other waits for it to advertise again. And every check starts by reading what the fan has; whichever Mac comes second finds the strap the first one connected and keeps it.
+- **Both Macs check the fan on the same events.** The second check finds nothing to change. Each event therefore keeps the fan busy twice for a few seconds (the CYCplus phone app cannot connect meanwhile).
+- **The Mac that comes second** may not reach the fan while the first one hands it over (~30 s). It does not show a warning: "Fan not found" counts as a problem only while the fan advertises (on and free). It tries again after 30 s.
+- **The badge** may be out of date on one Mac after **Switch To** on the other, until the next check.
+- **Both Macs stay awake** while a known strap they can hear is worn. On a MacBook on battery in another room, turn off *Keep the Mac Awake While a Strap Is Worn* if that matters.
+- A Mac far from the bike may hear a strap less well and think it was taken off; the check that follows keeps the connected strap.
 
 ### Running on another Mac
 

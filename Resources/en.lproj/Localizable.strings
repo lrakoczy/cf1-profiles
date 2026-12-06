@@ -68,7 +68,7 @@
 "status.checkedNone" = "No HR strap is paired in the fan";
 "status.connecting" = "Connecting to the fan…";
 "status.done" = "Done";
-"status.fanNotFound" = "Fan not found – is it on and disconnected from the phone app?";
+"status.fanNotFound" = "Fan not found – it is off, or the phone app or the other Mac is connected to it";
 "status.noProfiles" = "Add profiles to get started";
 "status.noStrap" = "No known strap is transmitting – kept %@";
 "status.pairFailed" = "The fan did not connect to strap %ld";
@@ -77,6 +77,7 @@
 "status.reading" = "Reading the fan's settings…";
 "status.ready" = "Ready";
 "status.retry" = "No strap transmitting yet – retrying (%ld/%ld)";
+"status.retryFan" = "Fan busy or off – retrying (%ld/%ld)";
 "status.searching" = "Looking for HR straps…";
 "status.strapNotTransmitting" = "%@'s strap is not transmitting – put it on, then switch again";
 "status.switched" = "Fan switched to %@";

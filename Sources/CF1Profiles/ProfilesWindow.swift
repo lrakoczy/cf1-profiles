@@ -80,7 +80,7 @@ final class ProfilesModel: ObservableObject {
                     ? L("profiles.scan.none", "No strap is transmitting. Put the strap on (moisten the electrodes) and try again.")
                     : nil
             case .fanNotFound:
-                self.scanMessage = L("status.fanNotFound", "Fan not found – is it on and disconnected from the phone app?")
+                self.scanMessage = L("status.fanNotFound", "Fan not found – it is off, or the phone app or the other Mac is connected to it")
             case .failed(let message):
                 self.scanMessage = message
             default:

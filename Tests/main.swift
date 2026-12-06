@@ -468,7 +468,7 @@ test("controller retries until a strap transmits, then stops") {
     let controller = SwitchController(store: store, scheduler: scheduler) { fan }
     controller.runAuto(reason: "test", retry: true)
     scheduler.advance(25)
-    check(controller.state == .waitingToRetry(attempt: 1), "waiting to retry: \(controller.state)")
+    check(controller.state == .waitingToRetry(attempt: 1, of: SwitchController.maxRetries), "waiting to retry: \(controller.state)")
     check(controller.lastResult?.outcome == .noStrapFound, "first attempt found nothing")
     fan.transmitting = [zona.antID: -50]          // the wife puts the strap on
     scheduler.advance(60)
@@ -552,6 +552,7 @@ func makeTriggers(_ name: String, autoSwitch: Bool = true, preventSleep: Bool = 
     let scheduler = FakeScheduler()
     let fan = FakeFan(scheduler: scheduler)
     let controller = SwitchController(store: store, scheduler: scheduler) { fan }
+    controller.requestJitter = { 0 }
     var blocked: Bool?
     let triggers = StrapTriggers(prefs: prefs, store: store, controller: controller) { blocked = $0 }
     return (triggers, controller, fan, scheduler, { blocked })
@@ -668,6 +669,35 @@ test("fan turned on while both straps are on → the paired one is kept") {
     scheduler.advance(60)
     check(controller.lastResult?.outcome == .unchanged && fan.pairedID == lukasz.antID, "Łukasz kept")
     check(fan.commands.isEmpty, "no search: \(fan.commands.map(\.cmd))")
+}
+
+test("other Mac connected to the fan for a while → the event check tries again and succeeds") {
+    let (triggers, controller, fan, scheduler, _) = makeTriggers("CF1StrapTest14")
+    fan.pairedID = lukasz.antID
+    fan.transmitting = [zona.antID: -50]
+    fan.reachable = false                                     // the other Mac is connected
+    triggers.handle(.disappeared(antID: lukasz.antID), present: [zona.antID])
+    scheduler.advance(40)
+    check(controller.state == .waitingToRetry(attempt: 1, of: SwitchController.fanRetries), "retrying: \(controller.state)")
+    fan.reachable = true                                      // the other Mac has switched it and left
+    fan.pairedID = zona.antID
+    scheduler.advance(120)
+    check(controller.state == .idle && controller.lastResult?.outcome == .unchanged, "the wife's strap kept: \(String(describing: controller.lastResult?.outcome))")
+    check(!fan.commands.contains { $0.cmd == 0x09 || $0.cmd == 0x07 }, "no search, no pairing: \(fan.commands.map(\.cmd))")
+}
+
+test("event check gives up after a few attempts when the fan stays away; no strap → no retry") {
+    let (triggers, controller, fan, scheduler, _) = makeTriggers("CF1StrapTest15")
+    fan.reachable = false
+    triggers.handle(.disappeared(antID: lukasz.antID), present: [zona.antID])
+    scheduler.advance(600)
+    check(fan.connects == SwitchController.fanRetries && controller.state == .idle, "\(SwitchController.fanRetries) attempts, got \(fan.connects)")
+    let (t2, c2, fan2, s2, _) = makeTriggers("CF1StrapTest16")
+    fan2.pairedID = lukasz.antID
+    t2.handle(.disappeared(antID: zona.antID), present: [lukasz.antID])
+    fan2.transmitting = [:]
+    s2.advance(600)
+    check(fan2.connects == 1 && c2.lastResult?.outcome == .noStrapFound, "strap taken off, none heard: one check only (\(fan2.connects))")
 }
 
 test("requests during a session run once it ends; bursts are merged") {

@@ -68,7 +68,7 @@
 "status.checkedNone" = "Wentylator nie ma sparowanego pasa HR";
 "status.connecting" = "Łączenie z wentylatorem…";
 "status.done" = "Gotowe";
-"status.fanNotFound" = "Nie znaleziono wentylatora – czy jest włączony i rozłączony z aplikacją w telefonie?";
+"status.fanNotFound" = "Nie znaleziono wentylatora – jest wyłączony albo połączony z telefonem lub drugim Makiem";
 "status.noProfiles" = "Dodaj profile, żeby zacząć";
 "status.noStrap" = "Żaden znany pas nie nadaje – bez zmian (%@)";
 "status.pairFailed" = "Wentylator nie połączył się z pasem %ld";
@@ -77,6 +77,7 @@
 "status.reading" = "Odczyt ustawień wentylatora…";
 "status.ready" = "Gotowy";
 "status.retry" = "Żaden pas jeszcze nie nadaje – ponawiam (%ld/%ld)";
+"status.retryFan" = "Wentylator zajęty lub wyłączony – ponawiam (%ld/%ld)";
 "status.searching" = "Szukanie pasów…";
 "status.strapNotTransmitting" = "Pas: %@ nie nadaje – załóż go i przełącz ponownie";
 "status.switched" = "Wentylator przełączony na: %@";
