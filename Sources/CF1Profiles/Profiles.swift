@@ -12,13 +12,20 @@ struct Profile: Codable, Equatable, Identifiable {
     /// Heart rate range in bpm for the fan's heart rate mode.
     var hrMin: Int
     var hrMax: Int
+    /// SF Symbol shown as a small badge on the menu bar icon while this rider's strap is paired
+    /// (one of `icons`); nil: no badge.
+    var icon: String?
+
+    /// Symbols that stay readable at badge size.
+    static let icons = ["heart.fill", "star.fill", "bolt.fill", "moon.fill", "sun.max.fill", "drop.fill",
+                        "flame.fill", "crown.fill", "pawprint.fill"]
 
     static let powerLimits = 0...2000
     static let hrLimits = 30...240
     static let defaultHR = (min: 100, max: 160)
 
     init(id: UUID = UUID(), name: String, antID: Int, powerMin: Int, powerMax: Int,
-         hrMin: Int = Profile.defaultHR.min, hrMax: Int = Profile.defaultHR.max) {
+         hrMin: Int = Profile.defaultHR.min, hrMax: Int = Profile.defaultHR.max, icon: String? = nil) {
         self.id = id
         self.name = name
         self.antID = antID
@@ -26,11 +33,12 @@ struct Profile: Codable, Equatable, Identifiable {
         self.powerMax = powerMax
         self.hrMin = hrMin
         self.hrMax = hrMax
+        self.icon = icon
     }
 
-    private enum CodingKeys: String, CodingKey { case id, name, antID, powerMin, powerMax, hrMin, hrMax }
+    private enum CodingKeys: String, CodingKey { case id, name, antID, powerMin, powerMax, hrMin, hrMax, icon }
 
-    /// Profiles saved before the HR range existed get the default HR range.
+    /// Profiles saved before the HR range or the icon existed get the default HR range and no icon.
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = try c.decode(UUID.self, forKey: .id)
@@ -40,6 +48,7 @@ struct Profile: Codable, Equatable, Identifiable {
         powerMax = try c.decode(Int.self, forKey: .powerMax)
         hrMin = try c.decodeIfPresent(Int.self, forKey: .hrMin) ?? Self.defaultHR.min
         hrMax = try c.decodeIfPresent(Int.self, forKey: .hrMax) ?? Self.defaultHR.max
+        icon = try c.decodeIfPresent(String.self, forKey: .icon).flatMap { Self.icons.contains($0) ? $0 : nil }
     }
 
     /// Problems that prevent saving, empty when the profile is valid.

@@ -260,6 +260,16 @@ test("profiles saved before the HR range existed still load") {
     let list = try? JSONDecoder().decode([Profile].self, from: Data(old.utf8))
     check(list?.first?.antID == 227435 && list?.first?.powerMax == 200, "old fields kept")
     check(list?.first?.hrMin == Profile.defaultHR.min && list?.first?.hrMax == Profile.defaultHR.max, "default HR range")
+    check(list?.first?.icon == nil, "no icon")
+}
+
+test("profile icon is saved, and an unknown one is dropped") {
+    var p = zona
+    p.icon = "heart.fill"
+    let data = try! JSONEncoder().encode(p)
+    check((try? JSONDecoder().decode(Profile.self, from: data))?.icon == "heart.fill", "round trip")
+    let odd = #"{"id":"6F1B8B54-3C1E-4C4B-9E25-0B6C1E2A1F00","name":"A","antID":1,"powerMin":1,"powerMax":2,"icon":"trash"}"#
+    check((try? JSONDecoder().decode(Profile.self, from: Data(odd.utf8)))?.icon == nil, "not one of the offered icons")
 }
 
 test("profiles are saved and loaded") {

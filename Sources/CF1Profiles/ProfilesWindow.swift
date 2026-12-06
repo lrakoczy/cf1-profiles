@@ -128,6 +128,11 @@ struct ProfilesView: View {
                                         .gridCellColumns(3)
                                 }
                                 GridRow {
+                                    Text(L("profiles.icon", "Menu bar icon"))
+                                    IconPicker(selection: $profile.icon)
+                                        .gridCellColumns(3)
+                                }
+                                GridRow {
                                     Text(L("profiles.power", "Power range (W)"))
                                     TextField("", value: $profile.powerMin, format: numberFormat)
                                         .frame(width: 70)
@@ -203,6 +208,32 @@ struct ProfilesView: View {
         }
         .padding(16)
         .frame(minWidth: 480, idealWidth: 500, minHeight: 380)
+    }
+}
+
+/// A row of the badge symbols, plus "none".
+struct IconPicker: View {
+    @Binding var selection: String?
+
+    var body: some View {
+        HStack(spacing: 2) {
+            choice(nil, image: "circle.slash", help: L("profiles.icon.none", "No icon"))
+            ForEach(Profile.icons, id: \.self) { choice($0, image: $0, help: nil) }
+        }
+        .help(L("profiles.icon.help", "Shown small on the fan in the menu bar while this rider's strap is paired."))
+    }
+
+    private func choice(_ value: String?, image: String, help: String?) -> some View {
+        let selected = selection == value
+        return Button { selection = value } label: {
+            Image(systemName: image)
+                .frame(width: 22, height: 22)
+                .foregroundStyle(selected ? Color.white : Color.primary)
+                .background(RoundedRectangle(cornerRadius: 5).fill(selected ? Color.accentColor : Color.clear))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(help ?? "")
     }
 }
 

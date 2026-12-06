@@ -46,6 +46,9 @@
 "profiles.error.duplicate" = "Two profiles use the same ANT+ ID.";
 "profiles.found" = "Transmitting straps:";
 "profiles.hr" = "Heart rate range (bpm)";
+"profiles.icon" = "Menu bar icon";
+"profiles.icon.help" = "Shown small on the fan in the menu bar while this rider's strap is paired.";
+"profiles.icon.none" = "No icon";
 "profiles.intro" = "Each rider has an HR strap (its ANT+ ID is shown in the CYCplus app, e.g. 204518), a power range and a heart rate range for the fan. When a strap is detected, the fan is paired with it and set to its rider's ranges.";
 "profiles.name" = "Name";
 "profiles.name.prompt" = "e.g. Łukasz";

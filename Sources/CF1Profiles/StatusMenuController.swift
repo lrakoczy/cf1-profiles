@@ -46,41 +46,39 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
     /// The fan is on: it advertises, or one of our sessions is talking to it.
     private var fanOn: Bool { straps.isFanOn || controller.isBusy }
 
-    /// Off: a dimmed fan. On: the fan and the rider set on it ("?" for a strap without a profile).
-    /// While checking: the fan with an "A" badge. After a problem: a warning sign.
+    /// Off: a dimmed fan. On: the fan with the badge of the rider set on it ("?" for a strap without a
+    /// profile). While checking: the fan with an "A" badge. After a problem: a warning sign.
     private func updateIcon() {
         guard let button = statusItem.button else { return }
-        let symbol: String
+        let description = L("icon.description", "CF1 Profiles")
+        var image: NSImage?
         var dimmed = false
         switch controller.state {
-        case .running, .waitingToRetry: symbol = "fan.badge.automatic"
+        case .running, .waitingToRetry:
+            image = NSImage(systemSymbolName: "fan.badge.automatic", accessibilityDescription: description)
         case .idle:
             if !fanOn {
-                symbol = "fan"
                 dimmed = true
+                image = MenuBarIcon.image(badge: nil, description: description)
             } else if let r = controller.lastResult, Self.isProblem(r) {
-                symbol = "exclamationmark.triangle"
+                image = NSImage(systemSymbolName: "exclamationmark.triangle", accessibilityDescription: description)
             } else {
-                symbol = "fan"
+                image = MenuBarIcon.image(badge: riderBadge, description: description)
             }
         }
-        let description = L("icon.description", "CF1 Profiles")
-        let image = [symbol, "fan", "wind"].lazy.compactMap {
-            NSImage(systemSymbolName: $0, accessibilityDescription: description)
-        }.first
+        if image == nil { image = MenuBarIcon.image(badge: nil, description: description) }
         image?.isTemplate = true
         button.image = image
-        button.imagePosition = .imageLeading
         button.appearsDisabled = dimmed
-        let rider = fanOn ? riderShortName : nil
-        button.title = rider.map { " " + $0 } ?? (image == nil ? "F1" : "")
+        button.title = image == nil ? "F1" : ""
         button.toolTip = [description, fanStateText, currentProfileText].compactMap { $0 }.joined(separator: " – ")
     }
 
-    /// Name of the rider whose strap is paired in the fan, as far as this Mac knows.
-    private var riderShortName: String? {
+    /// Badge of the rider whose strap is paired in the fan, as far as this Mac knows.
+    private var riderBadge: String? {
         guard let id = controller.lastResult?.pairedAntID else { return nil }
-        return store.profile(antID: id)?.name ?? "?"
+        guard let profile = store.profile(antID: id) else { return "questionmark" }
+        return profile.icon
     }
 
     private var fanStateText: String {
@@ -120,6 +118,7 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
             let item = NSMenuItem(title: profile.summary, action: #selector(switchTo(_:)), keyEquivalent: "")
             item.target = self
             item.representedObject = profile.id
+            item.image = profile.icon.flatMap { NSImage(systemSymbolName: $0, accessibilityDescription: nil) }
             item.isEnabled = !controller.isBusy
             item.state = controller.lastResult?.pairedAntID == profile.antID ? .on : .off
             submenu.addItem(item)

@@ -46,6 +46,9 @@
 "profiles.error.duplicate" = "Dwa profile mają ten sam numer ANT+.";
 "profiles.found" = "Nadające pasy:";
 "profiles.hr" = "Zakres tętna (bpm)";
+"profiles.icon" = "Ikonka w pasku menu";
+"profiles.icon.help" = "Pokazywana w małym kółku na wiatraku w pasku menu, gdy pas tej osoby jest sparowany.";
+"profiles.icon.none" = "Bez ikonki";
 "profiles.intro" = "Każdy jeździec ma swój pas (numer ANT+ widać w aplikacji CYCplus, np. 204518), zakres mocy i zakres tętna wentylatora. Gdy aplikacja wykryje pas, paruje go z wentylatorem i ustawia zakresy tej osoby.";
 "profiles.name" = "Nazwa";
 "profiles.name.prompt" = "np. Łukasz";

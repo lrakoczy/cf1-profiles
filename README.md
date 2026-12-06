@@ -37,19 +37,22 @@ To hand the fan over on purpose, use **Switch To → rider** in the menu. That i
 | Icon | Meaning |
 |---|---|
 | dimmed fan | the fan is off, or connected to another device (e.g. the CYCplus phone app) |
-| fan + name, e.g. "Asia" | the fan is on and this rider's strap is paired in it |
-| fan + "?" | the fan is on and a strap without a profile is paired |
+| fan with the rider's badge, e.g. ♥ | the fan is on and this rider's strap is paired in it (the badge is chosen in the profile) |
+| fan alone | the fan is on, and the paired rider has no badge, or no strap is paired |
+| fan with a "?" badge | the fan is on and a strap without a profile is paired |
 | fan with an "A" badge | checking or switching the fan right now, or waiting to retry |
 | warning sign | the last check failed; the menu says why |
 
 "On" means the fan is advertising over Bluetooth: it does so about every 3 s while it is on and nothing is connected to it, so 30 s of silence counts as off. While CF1 Profiles itself talks to the fan, it counts as on.
 
-The name is the rider **as far as this Mac knows**. The fan does not say in its advertisement which strap is paired; that takes a connection. So the name comes from this Mac's last check, and it is refreshed:
+The badge is the size of the system's "A", so the icon stays as narrow as a plain fan. The rider's name is in the menu and in the icon's tooltip.
+
+The rider shown is the one **as far as this Mac knows**. The fan does not say in its advertisement which strap is paired; that takes a connection. So the badge comes from this Mac's last check, and it is refreshed:
 
 - after every automatic switch, **Detect Rider Now** and **Switch To**;
 - when the fan is turned on (see below). If nobody wears a known strap, or automatic switching is off, this is a **read-only check**: about 5 s connected, reading the paired strap and the ranges, changing nothing. Meanwhile the CYCplus phone app cannot connect to the fan.
 
-The other Mac or the CYCplus app may change the fan in between; the menu shows when this Mac last checked. Both Macs hear the same straps and check the fan on their own, and a CYCplus app connected for more than 2 minutes counts as the fan turning on once it disconnects, so the name is rarely out of date. If the read-only check does not reach the fan, the last known rider stays.
+The other Mac or the CYCplus app may change the fan in between; the menu shows when this Mac last checked. Both Macs hear the same straps and check the fan on their own, and a CYCplus app connected for more than 2 minutes counts as the fan turning on once it disconnects, so the badge is rarely out of date. If the read-only check does not reach the fan, the last known rider stays.
 
 ## When it runs
 
@@ -99,7 +102,7 @@ pmset -g assertions | grep -i "CF1"
 
 ## Profiles
 
-*Profiles…* in the menu opens the rider list. Each profile has a name, the ANT+ ID of the rider's strap (the CYCplus app shows it as `ANT-204518`), a power range (W) and a heart rate range (bpm). Profiles saved before the heart rate range existed get 100–160 bpm. **Find Straps** asks the fan which straps are transmitting and offers to add a profile for each unknown one, so the ID does not have to be typed. Profiles are saved in the app's preferences (`~/Library/Preferences/local.CF1Profiles.plist`).
+*Profiles…* in the menu opens the rider list. Each profile has a name, the ANT+ ID of the rider's strap (the CYCplus app shows it as `ANT-204518`), a power range (W), a heart rate range (bpm) and a badge for the menu bar icon (heart, star, bolt, moon, sun, drop, flame, crown, paw, or none). Profiles saved before the heart rate range existed get 100–160 bpm. **Find Straps** asks the fan which straps are transmitting and offers to add a profile for each unknown one, so the ID does not have to be typed. Profiles are saved in the app's preferences (`~/Library/Preferences/local.CF1Profiles.plist`).
 
 ## Before the first run
 
@@ -163,7 +166,7 @@ Runs the logic tests: frame encoding against bytes captured from the CYCplus app
 10. After a switch, the CYCplus app shows the rider's power and heart rate ranges. Change a range in the CYCplus app, then **Detect Rider Now** → the menu shows "Set …" for that range only.
 11. CYCplus app connected on the phone → "Fan not found".
 12. Fan off, strap B worn, fan paired with A → turn the fan on → within about a minute the fan switches to B by itself (log: "Fan F1_… turned on").
-13. Icon: fan off → dimmed, no name. Turn it on with no strap worn → within about 10 s the icon is no longer dimmed and shows the paired rider's name ("Fan set to …" in the menu). Connect the CYCplus phone app → dimmed again within about 30 s.
+13. Icon: fan off → dimmed, no badge. Turn it on with no strap worn → within about 10–20 s the icon is no longer dimmed and shows the paired rider's badge ("Fan set to …" in the menu). Connect the CYCplus phone app → dimmed again within about 30 s.
 14. App in `/Applications`, enable Launch at Login → it appears in Login Items and starts after logging in again.
 
 ## Diagnostics
@@ -205,6 +208,7 @@ Sources/CF1Profiles/
   Profiles.swift             Profile, ProfileStore, Preferences (UserDefaults)
   ProfilesWindow.swift       SwiftUI window for editing profiles and finding straps
   StatusMenuController.swift menu bar icon and menu
+  MenuBarIcon.swift          the fan icon with a rider's badge
   LoginItem.swift            Launch at Login (SMAppService.mainApp)
   Localization.swift         L() – localized strings (en default, pl)
 Resources/Info.plist         LSUIElement, LSMinimumSystemVersion 14.0, Bluetooth usage text
