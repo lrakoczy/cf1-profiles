@@ -1,0 +1,307 @@
+import AppKit
+
+/// Menu bar icon and its menu.
+final class StatusMenuController: NSObject, NSMenuDelegate {
+    private let controller: SwitchController
+    private let store: ProfileStore
+    private let prefs: Preferences
+    private let straps: StrapWatcher
+    private let loginItem: LoginItemController
+    var onPrefsChange: (() -> Void)?
+    private let onShowProfiles: () -> Void
+    private let onQuit: () -> Void
+    private let statusItem: NSStatusItem
+    private let menu = NSMenu()
+    private weak var loginMenuItem: NSMenuItem?
+
+    init(controller: SwitchController, store: ProfileStore, prefs: Preferences, straps: StrapWatcher,
+         loginItem: LoginItemController,
+         onShowProfiles: @escaping () -> Void, onQuit: @escaping () -> Void) {
+        self.controller = controller
+        self.store = store
+        self.prefs = prefs
+        self.straps = straps
+        self.loginItem = loginItem
+        self.onShowProfiles = onShowProfiles
+        self.onQuit = onQuit
+        self.statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+        super.init()
+        menu.delegate = self
+        menu.autoenablesItems = false
+        statusItem.menu = menu
+        refresh()
+    }
+
+    func refresh() {
+        updateIcon()
+        rebuildMenu()
+    }
+
+    func menuWillOpen(_ menu: NSMenu) {
+        updateLoginMenuItem()
+    }
+
+    // MARK: - Icon
+
+    private func updateIcon() {
+        guard let button = statusItem.button else { return }
+        let symbol: String
+        switch controller.state {
+        case .running, .waitingToRetry: symbol = "fan.badge.automatic"
+        case .idle:
+            if let r = controller.lastResult, Self.isProblem(r) { symbol = "exclamationmark.triangle" } else { symbol = "fan" }
+        }
+        let description = L("icon.description", "CF1 Profiles")
+        let image = [symbol, "fan", "wind"].lazy.compactMap {
+            NSImage(systemSymbolName: $0, accessibilityDescription: description)
+        }.first
+        image?.isTemplate = true
+        button.image = image
+        button.title = image == nil ? "F1" : ""
+        button.toolTip = [description, currentProfileText].compactMap { $0 }.joined(separator: " – ")
+    }
+
+    private static func isProblem(_ r: SessionResult) -> Bool {
+        switch r.outcome {
+        case .failed, .fanNotFound, .pairFailed: return true
+        default: return false
+        }
+    }
+
+    // MARK: - Menu
+
+    private func rebuildMenu() {
+        menu.removeAllItems()
+
+        menu.addItem(infoItem(statusText))
+        for line in detailLines {
+            menu.addItem(infoItem(line, small: true))
+        }
+        menu.addItem(infoItem(strapsLine, small: true))
+
+        menu.addItem(.separator())
+
+        let detect = NSMenuItem(title: L("menu.detect", "Detect Rider Now"), action: #selector(detect), keyEquivalent: "d")
+        detect.target = self
+        detect.isEnabled = !controller.isBusy && !store.profiles.isEmpty
+        menu.addItem(detect)
+
+        let switchItem = NSMenuItem(title: L("menu.switchTo", "Switch To"), action: nil, keyEquivalent: "")
+        let submenu = NSMenu()
+        for profile in store.profiles {
+            let item = NSMenuItem(title: profile.summary, action: #selector(switchTo(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = profile.id
+            item.isEnabled = !controller.isBusy
+            item.state = controller.lastResult?.pairedAntID == profile.antID ? .on : .off
+            submenu.addItem(item)
+        }
+        if store.profiles.isEmpty {
+            submenu.addItem(infoItem(L("menu.noProfiles", "No profiles yet")))
+        }
+        switchItem.submenu = submenu
+        menu.addItem(switchItem)
+
+        let profiles = NSMenuItem(title: L("menu.profiles", "Profiles…"), action: #selector(showProfiles), keyEquivalent: ",")
+        profiles.target = self
+        menu.addItem(profiles)
+
+        menu.addItem(.separator())
+
+        let onStrap = NSMenuItem(title: L("menu.autoOnStrap", "Switch Automatically When a Strap Is Put On or Taken Off"),
+                                 action: #selector(toggleAutoOnStrap), keyEquivalent: "")
+        onStrap.target = self
+        onStrap.state = prefs.autoOnStrap ? .on : .off
+        menu.addItem(onStrap)
+
+        let auto = NSMenuItem(title: L("menu.autoOnLaunch", "Switch Automatically When MyWhoosh Starts"),
+                              action: #selector(toggleAuto), keyEquivalent: "")
+        auto.target = self
+        auto.state = prefs.autoOnAppLaunch ? .on : .off
+        menu.addItem(auto)
+
+        let sleep = NSMenuItem(title: L("menu.preventSleep", "Keep the Mac Awake While a Strap Is Worn"),
+                               action: #selector(togglePreventSleep), keyEquivalent: "")
+        sleep.target = self
+        sleep.state = prefs.preventSleep ? .on : .off
+        menu.addItem(sleep)
+
+        let login = NSMenuItem(title: L("menu.launchAtLogin", "Launch at Login"),
+                               action: #selector(toggleLaunchAtLogin), keyEquivalent: "")
+        login.target = self
+        menu.addItem(login)
+        loginMenuItem = login
+        updateLoginMenuItem()
+
+        menu.addItem(.separator())
+
+        let quit = NSMenuItem(title: L("menu.quit", "Quit CF1 Profiles"), action: #selector(quit), keyEquivalent: "q")
+        quit.target = self
+        menu.addItem(quit)
+    }
+
+    private var strapsLine: String {
+        let list = straps.straps
+        guard !list.isEmpty else { return L("straps.none", "No heart rate strap transmitting") }
+        let names = list.map { strap -> String in
+            let name = store.profile(antID: strap.antID)?.name ?? String(strap.antID)
+            return L("straps.item", "%@ (%ld dBm)", name, strap.rssi)
+        }
+        return L("straps.list", "Straps transmitting: %@", names.joined(separator: ", "))
+    }
+
+    private var currentProfileText: String? {
+        guard let r = controller.lastResult, let id = r.pairedAntID else { return nil }
+        return store.profile(antID: id)?.name ?? String(id)
+    }
+
+    private var statusText: String {
+        switch controller.state {
+        case .running(let phase):
+            switch phase {
+            case .idle, .connecting: return L("status.connecting", "Connecting to the fan…")
+            case .handshake: return L("status.reading", "Reading the fan's settings…")
+            case .searching: return L("status.searching", "Looking for HR straps…")
+            case .pairing: return L("status.pairing", "Pairing the HR strap…")
+            case .applyingRanges: return L("status.ranges", "Setting the rider's ranges…")
+            case .done: return L("status.done", "Done")
+            }
+        case .waitingToRetry(let attempt):
+            return L("status.retry", "No strap transmitting yet – retrying (%ld/%ld)", attempt, SwitchController.maxRetries)
+        case .idle:
+            guard let r = controller.lastResult else {
+                return store.profiles.isEmpty
+                    ? L("status.noProfiles", "Add profiles to get started")
+                    : L("status.ready", "Ready")
+            }
+            let name = currentProfileText ?? "?"
+            switch r.outcome {
+            case .unchanged: return L("status.unchanged", "Fan: %@ (no change needed)", name)
+            case .switched: return L("status.switched", "Fan switched to %@", name)
+            case .noStrapFound: return L("status.noStrap", "No known strap is transmitting – kept %@", name)
+            case .pairFailed(let id): return L("status.pairFailed", "The fan did not connect to strap %ld", id)
+            case .scanned: return L("status.ready", "Ready")
+            case .fanNotFound: return L("status.fanNotFound", "Fan not found – is it on and disconnected from the phone app?")
+            case .failed(let message): return "⚠︎ \(message)"
+            }
+        }
+    }
+
+    private var detailLines: [String] {
+        guard case .idle = controller.state, let r = controller.lastResult else { return [] }
+        var lines: [String] = []
+        if let profile = r.profile {
+            if r.power == .unknownFanState || r.hr == .unknownFanState {
+                lines.append(L("detail.rangesUnknown", "Ranges unchanged: the fan did not report its settings"))
+            } else {
+                let power = L("detail.power", "power %ld–%ld W", profile.powerMin, profile.powerMax)
+                let hr = L("detail.hr", "heart rate %ld–%ld bpm", profile.hrMin, profile.hrMax)
+                for (text, outcome) in [(power, r.power), (hr, r.hr)] {
+                    switch outcome {
+                    case .applied: lines.append(L("detail.rangeApplied", "Set %@", text))
+                    case .alreadySet: lines.append(L("detail.rangeSet", "Already set: %@", text))
+                    case .noConfirmation: lines.append(L("detail.rangeNoConfirm", "⚠︎ Sent %@, the fan did not confirm it", text))
+                    case .notNeeded, .unknownFanState: break
+                    }
+                }
+            }
+        }
+        if r.pairedAntID != nil, !r.pairedConnected, r.outcome != .noStrapFound {
+            lines.append(L("detail.notConnected", "The strap is paired but not transmitting yet"))
+        }
+        if let date = controller.lastResultDate {
+            let f = DateFormatter()
+            f.timeStyle = .short
+            f.dateStyle = .none
+            lines.append(L("detail.time", "Checked at %@", f.string(from: date)))
+        }
+        return lines
+    }
+
+    private func updateLoginMenuItem() {
+        guard let item = loginMenuItem else { return }
+        item.state = loginItem.isOn ? .on : (loginItem.isPending ? .mixed : .off)
+        item.toolTip = loginItem.isPending
+            ? L("menu.launchAtLogin.pending", "Waiting for approval in System Settings → General → Login Items")
+            : nil
+    }
+
+    private func infoItem(_ title: String, small: Bool = false) -> NSMenuItem {
+        let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+        item.isEnabled = false
+        if small {
+            item.attributedTitle = NSAttributedString(string: title, attributes: [
+                .font: NSFont.menuFont(ofSize: NSFont.smallSystemFontSize),
+                .foregroundColor: NSColor.secondaryLabelColor,
+            ])
+        }
+        return item
+    }
+
+    // MARK: - Actions
+
+    @objc private func detect() {
+        controller.runAuto(reason: "menu")
+    }
+
+    @objc private func switchTo(_ sender: NSMenuItem) {
+        guard let id = sender.representedObject as? UUID, let profile = store.profile(id: id) else { return }
+        controller.force(profile)
+    }
+
+    @objc private func showProfiles() {
+        onShowProfiles()
+    }
+
+    @objc private func toggleAuto() {
+        prefs.autoOnAppLaunch.toggle()
+        refresh()
+    }
+
+    @objc private func toggleAutoOnStrap() {
+        prefs.autoOnStrap.toggle()
+        refresh()
+    }
+
+    @objc private func togglePreventSleep() {
+        prefs.preventSleep.toggle()
+        onPrefsChange?()
+        refresh()
+    }
+
+    @objc private func toggleLaunchAtLogin() {
+        switch loginItem.toggle() {
+        case .enabled, .disabled:
+            break
+        case .needsApproval:
+            let alert = NSAlert()
+            alert.messageText = L("alert.loginApproval.title", "Approval Required")
+            alert.informativeText = L("alert.loginApproval.text",
+                "To launch CF1 Profiles at login, allow it in System Settings → General → Login Items.")
+            alert.addButton(withTitle: L("alert.openSettings", "Open System Settings"))
+            alert.addButton(withTitle: L("alert.cancel", "Cancel"))
+            if runAlert(alert) == .alertFirstButtonReturn {
+                loginItem.openSystemSettings()
+            }
+        case .failed(let message):
+            let alert = NSAlert()
+            alert.alertStyle = .warning
+            alert.messageText = L("alert.loginError.title", "Could Not Change Launch at Login")
+            alert.informativeText = message
+            alert.addButton(withTitle: L("alert.ok", "OK"))
+            runAlert(alert)
+        }
+        updateLoginMenuItem()
+    }
+
+    /// The app has no Dock icon (LSUIElement), so it must be activated for the alert to come to the front.
+    @discardableResult
+    private func runAlert(_ alert: NSAlert) -> NSApplication.ModalResponse {
+        NSApp.activate(ignoringOtherApps: true)
+        return alert.runModal()
+    }
+
+    @objc private func quit() {
+        onQuit()
+    }
+}

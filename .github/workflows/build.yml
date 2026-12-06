@@ -1,0 +1,38 @@
+name: Build
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Toolchain
+        run: |
+          xcrun swiftc --version
+          xcrun --sdk macosx --show-sdk-path
+
+      - name: Logic tests
+        run: ./scripts/test.sh
+
+      - name: Build universal app
+        run: ./scripts/build-app.sh
+
+      - name: Verify bundle
+        run: |
+          archs=$(lipo -archs build/CF1Profiles.app/Contents/MacOS/CF1Profiles)
+          echo "Architectures: $archs"
+          [[ "$archs" == *x86_64* && "$archs" == *arm64* ]]
+          plutil -lint build/CF1Profiles.app/Contents/Info.plist build/CF1Profiles.app/Contents/Resources/*.lproj/Localizable.strings
+          codesign --verify --strict build/CF1Profiles.app
+
+      - name: Package
+        run: ditto -c -k --keepParent build/CF1Profiles.app build/CF1Profiles.zip
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: CF1Profiles
+          path: build/CF1Profiles.zip

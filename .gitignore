@@ -1,0 +1,26 @@
+# Build output
+build/
+.build/
+DerivedData/
+*.dSYM/
+*.zip
+
+# SwiftPM / Xcode user data
+.swiftpm/
+xcuserdata/
+*.xcodeproj/project.xcworkspace/xcuserdata/
+
+# Editors and OS
+.DS_Store
+.vscode/
+.idea/
+*.swp
+
+
+# Python virtualenv for tools/
+.venv/
+__pycache__/
+
+# Raw PacketLogger captures: they record all Bluetooth traffic of the Mac (other devices too).
+# Fan-only dumps are in docs/captures/.
+packets/

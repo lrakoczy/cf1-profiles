@@ -1,0 +1,211 @@
+# CF1 Profiles
+
+A tiny macOS menu bar app (no Dock icon) for the **CYCplus F1** smart fan, for households where more than one person rides. The fan follows only one heart rate strap; CF1 Profiles pairs it with the strap of **whoever is riding** and applies that rider's **power range and heart rate range**, without opening the CYCplus app.
+
+- **macOS:** 14 Sonoma or later (15 Sequoia, 26 Tahoe, 27, …)
+- **Hardware:** Intel and Apple Silicon – one universal `.app`. Needs Bluetooth LE; no ANT+ adapter.
+- **Languages:** English (default) and Polish
+
+> [!WARNING]
+> The fan's Bluetooth protocol is not documented by CYCplus. CF1 Profiles sends the same bytes the CYCplus app sends (see [docs/PROTOCOL.md](docs/PROTOCOL.md)), but a fan firmware update may change them. Use at your own risk.
+
+## Download
+
+Get the latest `CF1Profiles-x.y.z.zip` from [Releases](https://github.com/lrakoczy/cf1-profiles/releases/latest), unzip it, move `CF1Profiles.app` to Applications and see [Running on another Mac](#running-on-another-mac) for the first launch.
+
+## How it works
+
+The fan talks to the straps over ANT+ and to the CYCplus app over Bluetooth, and it remembers one HR strap. CF1 Profiles connects to the fan over Bluetooth, like the app, and:
+
+1. reads which strap is paired and whether it is connected;
+2. if that strap is connected, keeps it and does not search at all (searching would make the fan drop it). This holds even when another strap is transmitting, and even for a strap without a profile;
+3. otherwise asks the fan to search for straps. A strap transmits only while worn, so the fan reports the rider's strap, with its signal strength;
+4. if the paired strap is among them (it had only dropped out, or the fan had not connected to it yet), pairs it again. Otherwise pairs the known strap that transmits (the stronger one if more do). If none does, it pairs the previous strap again;
+5. sets the rider's power range and heart rate range, if the fan has different ones, and waits for the fan to confirm them;
+6. disconnects. Nothing stays connected during the ride, so the CYCplus phone app keeps working.
+
+A run takes 2–30 seconds, depending on whether a search is needed.
+
+### Two straps transmitting at once
+
+**The strap that is already connected always stays.** If one person is riding and the other puts on a strap (or leaves a worn strap next to the trainer), the automatic switch never takes the fan away from the rider, so a workout is not interrupted. Signal strength decides only when the fan has no strap connected and its own strap is not transmitting either, i.e. before anyone has started.
+
+To hand the fan over on purpose, use **Switch To → rider** in the menu. That is the only way a connected strap is replaced.
+
+## When it runs
+
+- **When a strap is put on or taken off** (menu: *Switch Automatically When a Strap Is Put On or Taken Off*, on by default). This works wherever MyWhoosh runs, e.g. on a phone. See [Listening to the straps](#listening-to-the-straps).
+- **When MyWhoosh starts on this Mac** (menu: *Switch Automatically When MyWhoosh Starts*, on by default). If nobody has a strap on yet, it tries again every 30 s, at most 10 times, and stops when MyWhoosh quits.
+- **When CF1 Profiles starts** while MyWhoosh is already running.
+- **Detect Rider Now** in the menu.
+- **Switch To → rider** in the menu switches to that rider's strap and ranges, even if another strap is connected. It takes about 15 s, during which the fan has no HR strap.
+- `pkill -USR1 -x CF1Profiles` runs the automatic switch from a script.
+
+### Listening to the straps
+
+Heart rate straps also advertise over Bluetooth, and Garmin straps put their ANT+ ID in the advertised name: `HRM200:204518`, `HRMPro+:227435`. CF1 Profiles listens to these advertisements passively (it connects neither to the straps nor to the fan), so it knows which profile's strap is worn without any setup. A Garmin strap only wakes up when worn, so "advertising" means "someone is wearing it".
+
+- **A known strap appears** (its first advertisement) → after 5 s the automatic switch runs. If the other rider is still riding, nothing changes. If the fan is still off, it tries again every 30 s, at most 10 times.
+- **A known strap disappears** (no advertisement for 60 s) while another known strap is on → the automatic switch runs, so the fan moves to the strap that is still worn. 60 s, because a strap connected to an app advertises only about every 10 s (measured: HRM 200 connected to MyWhoosh on a phone, 2 advertisements in 20 s), and Garmin straps keep advertising for a while after being taken off.
+- Events less than 5 s apart are merged into one check; an event during a check runs another check right after it.
+- The menu shows the straps being heard, with their signal strength.
+
+#### How long a hand-over takes
+
+Taking a strap off is noticed late. Measured on 6 Dec 2026 (HRM 200 connected to MyWhoosh on a phone, HRM-Pro Plus already worn by the next rider):
+
+| Time | Event |
+|---|---|
+| 11:41:01 | the next rider's strap is heard; the fan is checked and **the riding strap is kept** |
+| ~11:41–11:42 | the riding strap is taken off |
+| ~11:44:22 | its last Bluetooth advertisement: a Garmin strap keeps advertising for **2–3 minutes** after being taken off, especially while an app is connected to it |
+| 11:45:22 | 60 s without an advertisement: the strap counts as taken off |
+| 11:45:54 | the fan is paired with the other strap and set to its rider's ranges (5 s merge delay, ~10 s to connect, 12 s search, pairing, ranges) |
+
+So the fan follows the new rider **about 4–5 minutes** after the previous one takes the strap off. That is accepted: hand-overs are rare and the fan keeps blowing meanwhile. For an immediate hand-over use **Switch To → rider** (about 15–30 s).
+
+Ways to make it faster, deliberately not implemented: check the fan every 30 s while two known straps are worn (the fan notices over ANT+ much sooner that a strap stopped sending heart rate, but the CYCplus phone app would be locked out for 1–2 s each time), and end the search early once a known strap has answered (the wanted strap answered after 2 s of the 12 s search).
+
+Measured on 6 Dec 2026 with both straps worn and the HRM 200 connected to MyWhoosh on a phone: both straps kept advertising (the HRM 200 and the HRM-Pro Plus allow several Bluetooth connections at once). Straps that allow only one Bluetooth connection may stop advertising while an app is connected to them; for those, the MyWhoosh trigger and **Detect Rider Now** still work.
+
+### Keeping the Mac awake
+
+The Mac has to be awake to hear the straps and to talk to the fan. While a strap that belongs to a profile is advertising, CF1 Profiles holds a *prevent idle sleep* power assertion (the display may still turn off); it is released 60 s after the last strap is taken off. Menu: *Keep the Mac Awake While a Strap Is Worn*, on by default. A closed MacBook lid still puts the Mac to sleep. Check with:
+
+```bash
+pmset -g assertions | grep -i "CF1"
+```
+
+The trigger apps are stored as bundle IDs in the `triggerBundleIDs` preference (default `com.whoosh.whooshgame`). To add Zwift, for example:
+
+```bash
+defaults write local.CF1Profiles triggerBundleIDs -array com.whoosh.whooshgame com.zwift.ZwiftLauncher
+```
+
+## Profiles
+
+*Profiles…* in the menu opens the rider list. Each profile has a name, the ANT+ ID of the rider's strap (the CYCplus app shows it as `ANT-204518`), a power range (W) and a heart rate range (bpm). Profiles saved before the heart rate range existed get 100–160 bpm. **Find Straps** asks the fan which straps are transmitting and offers to add a profile for each unknown one, so the ID does not have to be typed. Profiles are saved in the app's preferences (`~/Library/Preferences/local.CF1Profiles.plist`).
+
+## Before the first run
+
+- The fan must be on, and **no CYCplus app may be connected to it** (it accepts one Bluetooth connection). Close the CYCplus app on the Mac, and on the phone close the app or turn Bluetooth off.
+- On first use macOS asks for Bluetooth access. If it was denied: System Settings → Privacy & Security → Bluetooth.
+- In the fan, choose the heart rate mode once in the CYCplus app as usual. CF1 Profiles only changes the strap and the ranges.
+
+## Building
+
+Only the Command Line Tools are required (`xcode-select --install`). No Xcode, no SwiftPM, no paid Apple Developer account.
+
+```bash
+./scripts/build-app.sh
+open build/CF1Profiles.app
+```
+
+The script compiles the sources with `swiftc` for `x86_64` and `arm64` (`-target …-apple-macosx14.0`), merges them with `lipo` and signs the bundle ad hoc (`codesign -s -`). It is the same script as in [ScreenDimmer](https://github.com/lrakoczy/mac-screen-dimmer), including the workaround for the Command Line Tools `SwiftBridging` module map issue.
+
+The version is taken from git, not from `Resources/Info.plist` (which only holds placeholders): the build script writes the latest `v*` tag as the version, the commit count as the build number and `git describe` (e.g. `v1.0.0-3-gabc1234-dirty`) as the source revision into the built app. The launch log shows all three. `VERSION` and `BUILD_NUMBER` environment variables override the first two.
+
+For Launch at Login, move the app to `/Applications` first.
+
+### Running on another Mac
+
+The app is ad-hoc signed, not notarized. On macOS 15 and later, try to open it once, then System Settings → Privacy & Security → **Open Anyway**. On macOS 14, right-click → **Open**. Or:
+
+```bash
+xattr -dr com.apple.quarantine CF1Profiles.app
+```
+
+Release builds are produced by [GitHub Actions](.github/workflows/release.yml) and are ad-hoc signed the same way. Every push also runs the tests and builds the app ([build workflow](.github/workflows/build.yml)); the zip is attached to the run as an artifact.
+
+### Making a release
+
+Push a version tag; the [release workflow](.github/workflows/release.yml) runs the tests, builds the universal app with the version taken from the tag and publishes a GitHub release with the zip and its SHA-256:
+
+```bash
+git tag v1.0.0
+git push origin v1.0.0
+```
+
+## Testing
+
+```bash
+./scripts/test.sh
+```
+
+Runs the logic tests: frame encoding against bytes captured from the CYCplus app, reading ANT+ IDs from strap names, strap presence and the triggers it starts, and every session scenario (no change needed, switch, both straps transmitting with either rider connected, a strap that dropped out, no strap, unknown strap, forced switch, rejected pairing, ranges applied / already set / not confirmed, fan not found, retries) against a simulated fan that replays the captured behavior. Bluetooth is never touched.
+
+### Manual checklist
+
+1. After launch there is a fan icon in the menu bar and no Dock icon. With no profiles, the Profiles window opens.
+2. Put on a strap, **Find Straps** → the strap is listed with its signal strength; *Add Profile* fills in its ID.
+3. Put on a strap → within a few seconds the menu lists it under "Straps transmitting", and `pmset -g assertions` shows the CF1 Profiles assertion.
+4. Strap A paired and worn → **Detect Rider Now** → "no change needed", within a few seconds.
+5. Take off strap A, put on strap B → **Detect Rider Now** → "Fan switched to B" after ~15 s; the CYCplus app shows strap B.
+6. A connected and worn, B put on → nothing changes; A stays connected the whole time. Take A off → about a minute later the fan switches to B by itself.
+7. Both straps worn, A connected → **Detect Rider Now** → "no change needed" within a few seconds.
+8. No strap worn → "No known strap is transmitting", and the CYCplus app still shows the previous strap.
+9. **Switch To → A** while B is worn → the fan is paired with A.
+10. After a switch, the CYCplus app shows the rider's power and heart rate ranges. Change a range in the CYCplus app, then **Detect Rider Now** → the menu shows "Set …" for that range only.
+11. CYCplus app connected on the phone → "Fan not found".
+12. Start MyWhoosh on the Mac → the switch runs by itself.
+13. App in `/Applications`, enable Launch at Login → it appears in Login Items and starts after logging in again.
+
+## Diagnostics
+
+```bash
+log stream --level info --predicate 'subsystem == "local.CF1Profiles"'
+```
+
+The log shows every decision: the fan's settings block (hex) with its power and heart rate ranges, the paired strap, straps found with their RSSI, the pairing result and the outcome.
+
+### Tools
+
+- `tools/pklg_att.py` – dumps the Bluetooth connections and GATT traffic of a PacketLogger `.pklg` capture (Python 3, no dependencies). This is how the protocol was found.
+- `tools/ble_scan.py` – lists the heart rate straps (and the fan) heard over Bluetooth with everything they advertise. Run it in Terminal (macOS asks Terminal for Bluetooth access): `.venv/bin/python tools/ble_scan.py 20`.
+- `tools/cf1_cli.py` – the first prototype in Python (uses [bleak](https://github.com/hbldh/bleak)); handy for trying commands against the fan:
+
+```bash
+python3 -m venv .venv && .venv/bin/pip install --upgrade pip && .venv/bin/pip install bleak
+.venv/bin/python tools/cf1_cli.py --status -v
+```
+
+### Capturing the CYCplus app
+
+1. Install the Bluetooth logging profile for macOS from <https://developer.apple.com/bug-reporting/profiles-and-logs/> and PacketLogger from *Additional Tools for Xcode* (<https://developer.apple.com/download/all/>).
+2. Turn off Bluetooth on the phone, start PacketLogger (File → New macOS Trace), then use the CYCplus app on the Mac and note the time of each change.
+3. Save the trace into `packets/` (ignored by git: it holds all of the Mac's Bluetooth traffic) and run `python3 tools/pklg_att.py packets/<file>.pklg`. Publish only the fan's connection, as in `docs/captures/`.
+
+## Project layout
+
+```
+Sources/CF1Profiles/
+  main.swift                 NSApplication startup (.accessory)
+  AppDelegate.swift          wiring, signals, launch log
+  FanProtocol.swift          frames, checksum, decoding fan messages, settings block
+  FanSession.swift           one connect → search → pair → power range → disconnect run
+  BluetoothTransport.swift   CoreBluetooth: find the fan, Nordic UART, notifications
+  SwitchController.swift     one session at a time, retries, merged requests, MyWhoosh launch watcher, strap triggers
+  StrapWatcher.swift         passive Bluetooth listening to HR straps, sleep blocking
+  Profiles.swift             Profile, ProfileStore, Preferences (UserDefaults)
+  ProfilesWindow.swift       SwiftUI window for editing profiles and finding straps
+  StatusMenuController.swift menu bar icon and menu
+  LoginItem.swift            Launch at Login (SMAppService.mainApp)
+  Localization.swift         L() – localized strings (en default, pl)
+Resources/Info.plist         LSUIElement, LSMinimumSystemVersion 14.0, Bluetooth usage text
+Resources/{en,pl}.lproj      Localizable.strings, InfoPlist.strings
+Tests/main.swift             logic tests against a simulated fan
+scripts/build-app.sh         universal build + ad-hoc signing
+scripts/test.sh              compiles and runs the tests
+.github/workflows/           build on every push, release on a v* tag
+docs/SPEC.md                 functional specification
+docs/PROTOCOL.md             the fan's Bluetooth protocol
+docs/captures/               the fan's traffic from the PacketLogger captures of the CYCplus app
+packets/                     raw captures (not in git)
+tools/                       capture parser and Python prototype
+```
+
+## License
+
+Released into the public domain under [The Unlicense](LICENSE).
+
+CYCplus and Garmin are trademarks of their owners. This project is not affiliated with or endorsed by them.

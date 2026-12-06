@@ -1,0 +1,67 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set version from tag
+        # Read by scripts/build-app.sh.
+        run: |
+          echo "VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
+          echo "BUILD_NUMBER=${{ github.run_number }}" >> "$GITHUB_ENV"
+
+      - name: Logic tests
+        run: ./scripts/test.sh
+
+      - name: Build universal app
+        run: ./scripts/build-app.sh
+
+      - name: Verify bundle
+        run: |
+          archs=$(lipo -archs build/CF1Profiles.app/Contents/MacOS/CF1Profiles)
+          [[ "$archs" == *x86_64* && "$archs" == *arm64* ]]
+          codesign --verify --strict build/CF1Profiles.app
+          plutil -p build/CF1Profiles.app/Contents/Info.plist | grep -E '"(CFBundleShortVersionString|CFBundleVersion|CF1ProfilesSourceRevision)"'
+          [[ "$(plutil -extract CFBundleShortVersionString raw build/CF1Profiles.app/Contents/Info.plist)" == "$VERSION" ]]
+
+      - name: Package
+        run: |
+          ZIP="CF1Profiles-${VERSION}.zip"
+          ditto -c -k --keepParent build/CF1Profiles.app "build/$ZIP"
+          (cd build && shasum -a 256 "$ZIP" > "$ZIP.sha256")
+          echo "ZIP=$ZIP" >> "$GITHUB_ENV"
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          SHA=$(cut -d' ' -f1 "build/$ZIP.sha256")
+          cat > build/notes.md <<NOTES
+          Universal build for **macOS 14 Sonoma or later**, Intel and Apple Silicon.
+
+          ### Install
+          1. Download \`$ZIP\`, unzip it and move \`CF1Profiles.app\` to Applications.
+          2. The app is ad-hoc signed, not notarized, so Gatekeeper blocks the first launch:
+             - macOS 14: right-click the app → **Open**.
+             - macOS 15 and later: try to open it once, then System Settings → Privacy & Security → **Open Anyway**.
+             - Or run: \`xattr -dr com.apple.quarantine /Applications/CF1Profiles.app\`
+
+          > CF1 Profiles talks to the CYCplus F1 fan with an undocumented Bluetooth protocol, reverse engineered from the CYCplus app. A fan firmware update may break it. Use at your own risk.
+
+          SHA-256 (\`$ZIP\`): \`$SHA\`
+          NOTES
+          gh release create "$GITHUB_REF_NAME" "build/$ZIP" "build/$ZIP.sha256" \
+            --title "CF1 Profiles $VERSION" \
+            --notes-file build/notes.md \
+            --generate-notes \
+            --verify-tag
