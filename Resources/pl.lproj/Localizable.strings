@@ -78,6 +78,7 @@
 "status.ready" = "Gotowy";
 "status.retry" = "Żaden pas jeszcze nie nadaje – ponawiam (%ld/%ld)";
 "status.searching" = "Szukanie pasów…";
+"status.strapNotTransmitting" = "Pas: %@ nie nadaje – załóż go i przełącz ponownie";
 "status.switched" = "Wentylator przełączony na: %@";
 "status.unchanged" = "Wentylator: %@ (bez zmian)";
 "straps.item" = "%@ (%ld dBm)";

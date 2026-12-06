@@ -41,7 +41,7 @@ To hand the fan over on purpose, use **Switch To → rider** in the menu. That i
 | fan alone | the fan is on, and the paired rider has no badge, or no strap is paired |
 | fan with a "?" badge | the fan is on and a strap without a profile is paired |
 | fan with an "A" badge | checking or switching the fan right now, or waiting to retry |
-| warning sign | the last check failed; the menu says why |
+| warning sign | the last check failed; the menu says why. A strap that is not worn is not a failure. |
 
 "On" means the fan is advertising over Bluetooth: it does so about every 3 s while it is on and nothing is connected to it, so 30 s of silence counts as off. While CF1 Profiles itself talks to the fan, it counts as on.
 
@@ -61,7 +61,7 @@ Menu: *Switch Automatically*, on by default. It does not matter where the traini
 - **When a strap is put on or taken off.**
 - **When the fan is turned on** while a known strap is already worn. Without one, the fan is only read (see [Menu bar icon](#menu-bar-icon)).
 - **Detect Rider Now** in the menu.
-- **Switch To → rider** in the menu switches to that rider's strap and ranges, even if another strap is connected. It takes about 15 s, during which the fan has no HR strap.
+- **Switch To → rider** in the menu switches to that rider's strap and ranges, even if another strap is connected. It takes about 15 s, during which the fan has no HR strap. The rider's strap has to be worn: the fan rejects a strap it does not hear. If it is not transmitting, the menu says so (no warning sign) and the previous strap stays.
 - `pkill -USR1 -x CF1Profiles` runs the automatic switch from a script.
 
 ### Listening to the straps and the fan
@@ -162,7 +162,7 @@ Runs the logic tests: frame encoding against bytes captured from the CYCplus app
 6. A connected and worn, B put on → nothing changes; A stays connected the whole time. Take A off → about a minute later the fan switches to B by itself.
 7. Both straps worn, A connected → **Detect Rider Now** → "no change needed" within a few seconds.
 8. No strap worn → "No known strap is transmitting", and the CYCplus app still shows the previous strap.
-9. **Switch To → A** while B is worn → the fan is paired with A.
+9. **Switch To → A** while both are worn and B is connected → the fan is paired with A. **Switch To → A** with A not worn → "A's strap is not transmitting", no warning sign, the previous strap stays.
 10. After a switch, the CYCplus app shows the rider's power and heart rate ranges. Change a range in the CYCplus app, then **Detect Rider Now** → the menu shows "Set …" for that range only.
 11. CYCplus app connected on the phone → "Fan not found".
 12. Fan off, strap B worn, fan paired with A → turn the fan on → within about a minute the fan switches to B by itself (log: "Fan F1_… turned on").

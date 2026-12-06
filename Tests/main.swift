@@ -123,8 +123,10 @@ final class FakeFan: FanTransport {
                 send(cmd: 0x03, data: frame.data, after: 0.3)
             case FanProtocol.Command.sensor.rawValue:
                 let id = FanProtocol.antID(frame.data[1...])
-                send(cmd: 0x0A, data: [0x02, rejectPairing ? 0x00 : 0x01], after: 0.3)
-                guard !rejectPairing else { break }
+                // The real fan rejects a strap it does not hear (measured 6 Dec 2026).
+                let rejected = rejectPairing || transmitting[id] == nil
+                send(cmd: 0x0A, data: [0x02, rejected ? 0x00 : 0x01], after: 0.3)
+                guard !rejected else { break }
                 pairedID = id
                 sendStatus(id, connected: false, after: 0.5)
                 if transmitting[id] != nil { sendStatus(id, connected: true, after: 3) }
@@ -382,11 +384,13 @@ test("force: switch to the wife's strap while Łukasz's is connected") {
     check(fan.pairedID == zona.antID, "fan paired with wife's strap")
 }
 
-test("force: strap not worn → paired anyway, reported as not transmitting") {
+test("force: strap not worn → not paired (the fan would reject it), previous one kept, no fault") {
     let (fan, scheduler) = setup(paired: lukasz.antID, transmitting: [:])
     let r = runSession(fan, scheduler, mode: .force(zona))
-    check(r?.outcome == .switched && r?.pairedAntID == zona.antID && r?.pairedConnected == false,
-          "paired, not connected: \(String(describing: r))")
+    check(r?.outcome == .strapNotTransmitting(antID: zona.antID), "not transmitting: \(String(describing: r?.outcome))")
+    check(r?.pairedAntID == lukasz.antID && fan.pairedID == lukasz.antID, "Łukasz's strap still set")
+    check(fan.commands.map(\.cmd) == [0x09, 0x07], "search, restore attempt: \(fan.commands.map(\.cmd))")
+    check(!fan.commands.contains { $0.cmd == 0x07 && FanProtocol.antID($0.data[1...]) == zona.antID }, "wife's strap not sent")
 }
 
 test("force: fan rejects the strap") {

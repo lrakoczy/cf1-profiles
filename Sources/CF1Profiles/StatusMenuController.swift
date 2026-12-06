@@ -203,6 +203,9 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
             case .switched: return L("status.switched", "Fan switched to %@", name)
             case .noStrapFound: return L("status.noStrap", "No known strap is transmitting – kept %@", name)
             case .pairFailed(let id): return L("status.pairFailed", "The fan did not connect to strap %ld", id)
+            case .strapNotTransmitting(let id):
+                let rider = store.profile(antID: id)?.name ?? String(id)
+                return L("status.strapNotTransmitting", "%@'s strap is not transmitting – put it on, then switch again", rider)
             case .scanned: return L("status.ready", "Ready")
             case .checked:
                 return r.pairedAntID == nil

@@ -61,7 +61,7 @@ Three bytes, little-endian. The CYCplus app shows them as `ANT-204518`.
 | `0x10` | 18 bytes | settings block, sent on connect (see below) |
 | `0x06` | `<type> 00 <state> <id: 3 B>` | sensor state. Type `02` = heart rate; state `00` = not connected / connecting, `01` = connected |
 | `0x07` | `<type> 00 <id: 3 B> <rssi>` | sensor found while searching; RSSI is a signed byte (`0xC9` = −55 dBm) |
-| `0x0A` | `02 01` | result of pairing the HR strap (`01` = accepted) |
+| `0x0A` | `02 01` | result of pairing the HR strap (`01` = accepted, `00` = rejected). The fan rejects a strap it does not hear: on 6 Dec 2026, pairing 204518 and 227435 while neither was worn (the search had found nothing) was answered with `02 00` about 1 s later. |
 | `0x04` | `<max: 2 B> <min: 2 B>` | the power range now in effect, sent after `0x04` from the app |
 | `0x03` | `<max: 1 B> <min: 1 B>` | the heart rate range now in effect, sent after `0x03` from the app |
 | `0x13` | `00 01` | unknown, sent on connect |

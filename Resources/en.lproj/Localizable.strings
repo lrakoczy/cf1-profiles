@@ -78,6 +78,7 @@
 "status.ready" = "Ready";
 "status.retry" = "No strap transmitting yet – retrying (%ld/%ld)";
 "status.searching" = "Looking for HR straps…";
+"status.strapNotTransmitting" = "%@'s strap is not transmitting – put it on, then switch again";
 "status.switched" = "Fan switched to %@";
 "status.unchanged" = "Fan: %@ (no change needed)";
 "straps.item" = "%@ (%ld dBm)";

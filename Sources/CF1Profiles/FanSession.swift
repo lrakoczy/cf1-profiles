@@ -71,8 +71,11 @@ enum SessionOutcome: Equatable {
     case switched
     /// No known strap is transmitting; the previous pairing was restored.
     case noStrapFound
-    /// The fan did not accept the strap or did not connect to it in time.
+    /// The fan heard the strap but did not accept it or did not connect to it in time.
     case pairFailed(antID: Int)
+    /// Switch To: the rider's strap is not transmitting (not worn), so the fan cannot pair it (it rejects
+    /// a strap it does not hear). The previous pairing was restored. Not a fault.
+    case strapNotTransmitting(antID: Int)
     case scanned
     /// Read only: `pairedAntID` and the ranges tell what is set on the fan.
     case checked
@@ -106,7 +109,8 @@ struct SessionResult: Equatable {
 }
 
 struct SessionTiming {
-    var connect: TimeInterval = 20
+    /// Finding and connecting to the fan; measured up to ~15 s at -85 dBm.
+    var connect: TimeInterval = 30
     var handshake: TimeInterval = 4
     var search: TimeInterval = 12
     var pair: TimeInterval = 15
@@ -206,10 +210,12 @@ final class FanSession {
             if phase == .pairing {
                 pairAccepted = accepted
                 log("pair result: \(accepted ? "accepted" : "rejected")")
-                if !accepted, let id = pairingID {
+                if target == nil {
+                    // Restoring the previous strap: no need to wait for it to connect. The fan rejects a
+                    // strap it does not hear (not worn), which is fine here.
+                    finish(result.outcome)
+                } else if !accepted, let id = pairingID {
                     finish(.pairFailed(antID: id))
-                } else if accepted, target == nil {
-                    finish(result.outcome)    // restoring the previous strap: no need to wait for it to connect
                 }
             }
         case .powerRange(let min, let max):
@@ -285,8 +291,14 @@ final class FanSession {
             result.outcome = .scanned
             restoreOrFinish()
         case .force(let profile):
-            result.outcome = .switched
-            pair(profile.antID)
+            if result.found[profile.antID] != nil {
+                result.outcome = .switched
+                pair(profile.antID)
+            } else {
+                // The fan rejects pairing a strap it does not hear (measured 6 Dec 2026).
+                result.outcome = .strapNotTransmitting(antID: profile.antID)
+                restoreOrFinish()
+            }
         case .auto:
             let known = result.found.filter { id, _ in profiles.contains { $0.antID == id } }
             if let previous = hrStatus?.antID, result.found[previous] != nil {
