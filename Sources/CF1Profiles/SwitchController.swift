@@ -5,8 +5,8 @@ enum Log {
     static let subsystem = "local.CF1Profiles"
 }
 
-/// Runs fan sessions one at a time, retries the automatic switch while a training app is starting
-/// up and nobody has put a strap on yet, and keeps the last result for the menu.
+/// Runs fan sessions one at a time, retries the automatic switch while the fan is not reachable yet
+/// or does not hear a strap yet, and keeps the last result for the menu.
 final class SwitchController {
     enum State: Equatable {
         case idle
@@ -92,7 +92,7 @@ final class SwitchController {
         return true
     }
 
-    /// Stops retries (e.g. the training app quit) and any running session.
+    /// Stops retries and any running session (the app quits).
     func stop() {
         retryTimer?.cancel()
         retryTimer = nil
@@ -166,7 +166,7 @@ final class StrapTriggers {
     /// `present`: ANT+ IDs of all straps heard right now (after the event).
     func handle(_ event: StrapPresence.Event, present: Set<Int>) {
         refresh(present: present)
-        guard prefs.autoOnStrap else { return }
+        guard prefs.autoSwitch else { return }
         let known = Set(store.profiles.map(\.antID))
         switch event {
         case .appeared(let id) where known.contains(id):
@@ -180,48 +180,18 @@ final class StrapTriggers {
         }
     }
 
+    /// The fan was just turned on: if a rider is already wearing a strap, make sure the fan uses it
+    /// (and that rider's ranges) instead of waiting for a strap to be put on or taken off.
+    func fanTurnedOn(present: Set<Int>) {
+        guard prefs.autoSwitch else { return }
+        let known = Set(store.profiles.map(\.antID))
+        guard !present.isDisjoint(with: known) else { return }
+        controller.requestAuto(reason: "fan turned on", retry: true)
+    }
+
     /// Sleep is blocked while a strap with a profile is transmitting.
     func refresh(present: Set<Int>) {
         let known = Set(store.profiles.map(\.antID))
         setSleepBlocked(prefs.preventSleep && !present.isDisjoint(with: known))
-    }
-}
-
-/// Starts the automatic switch when a training app (MyWhoosh by default) is launched.
-final class AppLaunchWatcher {
-    private let prefs: Preferences
-    private let controller: SwitchController
-    private var observers: [NSObjectProtocol] = []
-
-    init(prefs: Preferences, controller: SwitchController) {
-        self.prefs = prefs
-        self.controller = controller
-    }
-
-    func start() {
-        let center = NSWorkspace.shared.notificationCenter
-        observers.append(center.addObserver(forName: NSWorkspace.didLaunchApplicationNotification,
-                                            object: nil, queue: .main) { [weak self] note in
-            guard let self, self.prefs.autoOnAppLaunch, let app = self.triggerApp(note) else { return }
-            self.controller.runAuto(reason: "\(app) launched", retry: true)
-        })
-        observers.append(center.addObserver(forName: NSWorkspace.didTerminateApplicationNotification,
-                                            object: nil, queue: .main) { [weak self] note in
-            guard let self, self.triggerApp(note) != nil else { return }
-            self.controller.stop()
-        })
-    }
-
-    /// The training app is already running when CF1 Profiles starts (e.g. launched after it).
-    var isTriggerAppRunning: Bool {
-        NSWorkspace.shared.runningApplications.contains { app in
-            app.bundleIdentifier.map(prefs.triggerApps.contains) ?? false
-        }
-    }
-
-    private func triggerApp(_ note: Notification) -> String? {
-        guard let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
-              let id = app.bundleIdentifier, prefs.triggerApps.contains(id) else { return nil }
-        return app.localizedName ?? id
     }
 }

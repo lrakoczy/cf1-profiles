@@ -19,7 +19,7 @@ struct StrapPresence {
     }
 
     /// A strap counts as gone after this long without an advertisement. A strap connected to an app
-    /// (e.g. MyWhoosh on a phone) advertises only about every 10 s, and Garmin straps keep advertising
+    /// (e.g. a training app on a phone) advertises only about every 10 s, and Garmin straps keep advertising
     /// for a while after being taken off.
     var absenceTimeout: TimeInterval = 60
     private(set) var straps: [Int: Strap] = [:]
@@ -53,22 +53,52 @@ struct StrapPresence {
     }
 }
 
+/// Whether the fan has just been turned on, from its advertisements ("F1_E2C6", service 0x0001).
+/// The fan advertises while it is on and nothing is connected to it, so a first advertisement after a
+/// long silence means it was off (or connected to a phone app for a while). Our own sessions keep it
+/// silent for well under `silenceBeforeOn`, so they do not count.
+struct FanPresence {
+    static let namePrefix = "F1_"          // "F1_E2C6"
+    var silenceBeforeOn: TimeInterval = 120
+    private(set) var lastSeen: TimeInterval?
+
+    /// True when this advertisement means the fan was just turned on.
+    mutating func seen(at now: TimeInterval) -> Bool {
+        defer { lastSeen = now }
+        guard let lastSeen else { return true }
+        return now - lastSeen > silenceBeforeOn
+    }
+
+    /// Bluetooth stopped (off, sleep): the next advertisement counts as the fan turning on.
+    mutating func reset() {
+        lastSeen = nil
+    }
+
+    func isOn(at now: TimeInterval) -> Bool {
+        guard let lastSeen else { return false }
+        return now - lastSeen <= silenceBeforeOn
+    }
+}
+
 private extension Character {
     var isASCIIDigit: Bool { isASCII && isNumber }
 }
 
-/// Listens to HR strap advertisements (passively: nothing is connected to) and reports straps
-/// being put on and taken off.
+/// Listens to HR strap and fan advertisements (passively: nothing is connected to) and reports straps
+/// being put on and taken off, and the fan being turned on.
 final class StrapWatcher: NSObject {
     static let hrService = CBUUID(string: "180D")
+    static let fanService = CBUUID(string: "0001")     // advertised by the CYCplus F1
     static let tickInterval: TimeInterval = 5
 
     var onEvent: ((StrapPresence.Event) -> Void)?
+    var onFanOn: (() -> Void)?
     var onChange: (() -> Void)?
 
     private let log = Logger(subsystem: Log.subsystem, category: "Straps")
     private var central: CBCentralManager?
     private var presence = StrapPresence()
+    private var fan = FanPresence()
     private var timer: Timer?
     private var running = false
 
@@ -94,12 +124,13 @@ final class StrapWatcher: NSObject {
         timer?.invalidate()
         timer = nil
         central?.stopScan()
+        fan.reset()
         emit(presence.reset())
     }
 
     private func startScan() {
-        log.info("Listening for HR straps")
-        central?.scanForPeripherals(withServices: [Self.hrService],
+        log.info("Listening for HR straps and the fan")
+        central?.scanForPeripherals(withServices: [Self.hrService, Self.fanService],
                                     options: [CBCentralManagerScanOptionAllowDuplicatesKey: true])
     }
 
@@ -122,6 +153,7 @@ extension StrapWatcher: CBCentralManagerDelegate {
         if central.state == .poweredOn {
             if running { startScan() }
         } else {
+            fan.reset()
             emit(presence.reset())
         }
     }
@@ -129,6 +161,13 @@ extension StrapWatcher: CBCentralManagerDelegate {
     func centralManager(_ central: CBCentralManager, didDiscover peripheral: CBPeripheral,
                         advertisementData: [String: Any], rssi RSSI: NSNumber) {
         let name = advertisementData[CBAdvertisementDataLocalNameKey] as? String ?? peripheral.name
+        if let name, name.hasPrefix(FanPresence.namePrefix) {
+            if fan.seen(at: Date().timeIntervalSinceReferenceDate) {
+                log.notice("Fan \(name, privacy: .public) turned on")
+                onFanOn?()
+            }
+            return
+        }
         guard let antID = StrapPresence.antID(fromName: name) else { return }
         let rssi = RSSI.intValue == 127 ? -100 : RSSI.intValue    // 127 = not available
         let events = presence.seen(antID: antID, rssi: rssi, at: Date().timeIntervalSinceReferenceDate)

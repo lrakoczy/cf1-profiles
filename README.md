@@ -34,19 +34,21 @@ To hand the fan over on purpose, use **Switch To → rider** in the menu. That i
 
 ## When it runs
 
-- **When a strap is put on or taken off** (menu: *Switch Automatically When a Strap Is Put On or Taken Off*, on by default). This works wherever MyWhoosh runs, e.g. on a phone. See [Listening to the straps](#listening-to-the-straps).
-- **When MyWhoosh starts on this Mac** (menu: *Switch Automatically When MyWhoosh Starts*, on by default). If nobody has a strap on yet, it tries again every 30 s, at most 10 times, and stops when MyWhoosh quits.
-- **When CF1 Profiles starts** while MyWhoosh is already running.
+Menu: *Switch Automatically*, on by default. It does not matter where the training app runs (usually MyWhoosh on a phone): CF1 Profiles only listens to Bluetooth advertisements. See [Listening to the straps and the fan](#listening-to-the-straps-and-the-fan).
+
+- **When a strap is put on or taken off.**
+- **When the fan is turned on** while a known strap is already worn.
 - **Detect Rider Now** in the menu.
 - **Switch To → rider** in the menu switches to that rider's strap and ranges, even if another strap is connected. It takes about 15 s, during which the fan has no HR strap.
 - `pkill -USR1 -x CF1Profiles` runs the automatic switch from a script.
 
-### Listening to the straps
+### Listening to the straps and the fan
 
 Heart rate straps also advertise over Bluetooth, and Garmin straps put their ANT+ ID in the advertised name: `HRM200:204518`, `HRMPro+:227435`. CF1 Profiles listens to these advertisements passively (it connects neither to the straps nor to the fan), so it knows which profile's strap is worn without any setup. A Garmin strap only wakes up when worn, so "advertising" means "someone is wearing it".
 
 - **A known strap appears** (its first advertisement) → after 5 s the automatic switch runs. If the other rider is still riding, nothing changes. If the fan is still off, it tries again every 30 s, at most 10 times.
 - **A known strap disappears** (no advertisement for 60 s) while another known strap is on → the automatic switch runs, so the fan moves to the strap that is still worn. 60 s, because a strap connected to an app advertises only about every 10 s (measured: HRM 200 connected to MyWhoosh on a phone, 2 advertisements in 20 s), and Garmin straps keep advertising for a while after being taken off.
+- **The fan is turned on** (its first advertisement after more than 2 minutes of silence, or the first one since CF1 Profiles started or Bluetooth came back) while a known strap is worn → the automatic switch runs, with the same retries. This covers putting the strap on first and turning the fan on later. The fan advertises (`F1_E2C6`, service `0x0001`) only while it is on and nothing is connected to it. CF1 Profiles' own checks keep it silent for well under 2 minutes, so they do not count; a CYCplus phone app connected for longer does, and then the check finds nothing to change.
 - Events less than 5 s apart are merged into one check; an event during a check runs another check right after it.
 - The menu shows the straps being heard, with their signal strength.
 
@@ -66,7 +68,7 @@ So the fan follows the new rider **about 4–5 minutes** after the previous one 
 
 Ways to make it faster, deliberately not implemented: check the fan every 30 s while two known straps are worn (the fan notices over ANT+ much sooner that a strap stopped sending heart rate, but the CYCplus phone app would be locked out for 1–2 s each time), and end the search early once a known strap has answered (the wanted strap answered after 2 s of the 12 s search).
 
-Measured on 6 Dec 2026 with both straps worn and the HRM 200 connected to MyWhoosh on a phone: both straps kept advertising (the HRM 200 and the HRM-Pro Plus allow several Bluetooth connections at once). Straps that allow only one Bluetooth connection may stop advertising while an app is connected to them; for those, the MyWhoosh trigger and **Detect Rider Now** still work.
+Measured on 6 Dec 2026 with both straps worn and the HRM 200 connected to MyWhoosh on a phone: both straps kept advertising (the HRM 200 and the HRM-Pro Plus allow several Bluetooth connections at once). Straps that allow only one Bluetooth connection may stop advertising while an app is connected to them; for those, the fan trigger and **Detect Rider Now** still work.
 
 ### Keeping the Mac awake
 
@@ -74,12 +76,6 @@ The Mac has to be awake to hear the straps and to talk to the fan. While a strap
 
 ```bash
 pmset -g assertions | grep -i "CF1"
-```
-
-The trigger apps are stored as bundle IDs in the `triggerBundleIDs` preference (default `com.whoosh.whooshgame`). To add Zwift, for example:
-
-```bash
-defaults write local.CF1Profiles triggerBundleIDs -array com.whoosh.whooshgame com.zwift.ZwiftLauncher
 ```
 
 ## Profiles
@@ -132,7 +128,7 @@ git push origin v1.0.0
 ./scripts/test.sh
 ```
 
-Runs the logic tests: frame encoding against bytes captured from the CYCplus app, reading ANT+ IDs from strap names, strap presence and the triggers it starts, and every session scenario (no change needed, switch, both straps transmitting with either rider connected, a strap that dropped out, no strap, unknown strap, forced switch, rejected pairing, ranges applied / already set / not confirmed, fan not found, retries) against a simulated fan that replays the captured behavior. Bluetooth is never touched.
+Runs the logic tests: frame encoding against bytes captured from the CYCplus app, reading ANT+ IDs from strap names, strap and fan presence and the triggers they start, and every session scenario (no change needed, switch, both straps transmitting with either rider connected, a strap that dropped out, no strap, unknown strap, forced switch, rejected pairing, ranges applied / already set / not confirmed, fan not found, retries) against a simulated fan that replays the captured behavior. Bluetooth is never touched.
 
 ### Manual checklist
 
@@ -147,7 +143,7 @@ Runs the logic tests: frame encoding against bytes captured from the CYCplus app
 9. **Switch To → A** while B is worn → the fan is paired with A.
 10. After a switch, the CYCplus app shows the rider's power and heart rate ranges. Change a range in the CYCplus app, then **Detect Rider Now** → the menu shows "Set …" for that range only.
 11. CYCplus app connected on the phone → "Fan not found".
-12. Start MyWhoosh on the Mac → the switch runs by itself.
+12. Fan off, strap B worn, fan paired with A → turn the fan on → within about a minute the fan switches to B by itself (log: "Fan F1_… turned on").
 13. App in `/Applications`, enable Launch at Login → it appears in Login Items and starts after logging in again.
 
 ## Diagnostics
@@ -184,7 +180,7 @@ Sources/CF1Profiles/
   FanProtocol.swift          frames, checksum, decoding fan messages, settings block
   FanSession.swift           one connect → search → pair → power range → disconnect run
   BluetoothTransport.swift   CoreBluetooth: find the fan, Nordic UART, notifications
-  SwitchController.swift     one session at a time, retries, merged requests, MyWhoosh launch watcher, strap triggers
+  SwitchController.swift     one session at a time, retries, merged requests, strap and fan triggers
   StrapWatcher.swift         passive Bluetooth listening to HR straps, sleep blocking
   Profiles.swift             Profile, ProfileStore, Preferences (UserDefaults)
   ProfilesWindow.swift       SwiftUI window for editing profiles and finding straps

@@ -10,7 +10,7 @@ python3 tools/pklg_att.py packets/<capture>.pklg
 
 ## Connection
 
-- The fan advertises as `F1_xxxx` (here `F1_E2C6`).
+- The fan advertises as `F1_xxxx` (here `F1_E2C6`), with the 16-bit service UUID `0x0001` in the advertisement. It advertises only while it is on and nothing is connected to it.
 - It accepts **one** Bluetooth connection at a time: while the CYCplus app (phone, tablet or Mac) is connected, nobody else can connect.
 - Heart rate straps and other sensors connect to the fan over **ANT+** only. Bluetooth is only for the app.
 - Service: Nordic UART Service `6E400001-B5A3-F393-E0A9-E50E24DCCA9E`

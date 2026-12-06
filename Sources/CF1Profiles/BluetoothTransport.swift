@@ -8,7 +8,7 @@ final class BluetoothTransport: NSObject, FanTransport {
     static let txChar = CBUUID(string: "6E400002-B5A3-F393-E0A9-E50E24DCCA9E")
     static let rxChar = CBUUID(string: "6E400003-B5A3-F393-E0A9-E50E24DCCA9E")
     /// CYCplus F1 fans advertise as e.g. "F1_E2C6".
-    static let namePrefix = "F1_"
+    static let namePrefix = FanPresence.namePrefix
 
     var onEvent: ((TransportEvent) -> Void)?
 

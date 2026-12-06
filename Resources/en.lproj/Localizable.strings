@@ -21,8 +21,8 @@
 "error.unauthorized" = "No Bluetooth permission. Allow it in System Settings → Privacy & Security → Bluetooth.";
 "error.unsupported" = "Unsupported device: %@";
 "icon.description" = "CF1 Profiles";
-"menu.autoOnLaunch" = "Switch Automatically When MyWhoosh Starts";
-"menu.autoOnStrap" = "Switch Automatically When a Strap Is Put On or Taken Off";
+"menu.autoSwitch" = "Switch Automatically";
+"menu.autoSwitch.help" = "Checks the fan when a rider's strap is put on or taken off, and when the fan is turned on. A connected strap is never replaced.";
 "menu.detect" = "Detect Rider Now";
 "menu.launchAtLogin" = "Launch at Login";
 "menu.launchAtLogin.pending" = "Waiting for approval in System Settings → General → Login Items";

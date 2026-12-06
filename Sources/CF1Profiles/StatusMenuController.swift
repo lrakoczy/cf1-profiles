@@ -108,16 +108,12 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
 
         menu.addItem(.separator())
 
-        let onStrap = NSMenuItem(title: L("menu.autoOnStrap", "Switch Automatically When a Strap Is Put On or Taken Off"),
-                                 action: #selector(toggleAutoOnStrap), keyEquivalent: "")
-        onStrap.target = self
-        onStrap.state = prefs.autoOnStrap ? .on : .off
-        menu.addItem(onStrap)
-
-        let auto = NSMenuItem(title: L("menu.autoOnLaunch", "Switch Automatically When MyWhoosh Starts"),
-                              action: #selector(toggleAuto), keyEquivalent: "")
+        let auto = NSMenuItem(title: L("menu.autoSwitch", "Switch Automatically"),
+                              action: #selector(toggleAutoSwitch), keyEquivalent: "")
         auto.target = self
-        auto.state = prefs.autoOnAppLaunch ? .on : .off
+        auto.state = prefs.autoSwitch ? .on : .off
+        auto.toolTip = L("menu.autoSwitch.help",
+            "Checks the fan when a rider's strap is put on or taken off, and when the fan is turned on. A connected strap is never replaced.")
         menu.addItem(auto)
 
         let sleep = NSMenuItem(title: L("menu.preventSleep", "Keep the Mac Awake While a Strap Is Worn"),
@@ -253,13 +249,8 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
         onShowProfiles()
     }
 
-    @objc private func toggleAuto() {
-        prefs.autoOnAppLaunch.toggle()
-        refresh()
-    }
-
-    @objc private func toggleAutoOnStrap() {
-        prefs.autoOnStrap.toggle()
+    @objc private func toggleAutoSwitch() {
+        prefs.autoSwitch.toggle()
         refresh()
     }
 

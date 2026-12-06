@@ -26,7 +26,8 @@ A lightweight macOS menu bar app that switches the fan to the HR strap of whoeve
 
 ## Decisions made while building it
 
-- MyWhoosh usually runs on a phone, not on the Mac, so the main trigger is the straps themselves: the Mac listens to their Bluetooth advertisements (Garmin HRM 200 and HRM-Pro Plus put their ANT+ ID in the name) and runs the automatic switch when a known strap is put on, or taken off while another is worn. Starting MyWhoosh on the Mac and the menu are additional triggers.
+- MyWhoosh usually runs on a phone, not on the Mac, so the main trigger is the straps themselves: the Mac listens to their Bluetooth advertisements (Garmin HRM 200 and HRM-Pro Plus put their ANT+ ID in the name) and runs the automatic switch when a known strap is put on, or taken off while another is worn.
+- The fan's own advertisements are a second trigger: when the fan is turned on while a known strap is already worn, the automatic switch runs. This covers a rider who puts the strap on first and turns the fan on minutes later. An earlier trigger on MyWhoosh starting on the Mac was removed: MyWhoosh usually runs on a phone, and the strap and fan triggers cover the Mac case too.
 - While a known strap is worn, the Mac is kept from idle-sleeping, since a sleeping Mac can neither hear the straps nor reach the fan.
 - The fan itself is asked which straps are transmitting (its ANT+ search reports each strap with its signal strength), so the Mac does not need to receive the straps itself.
 - **A connected strap is never replaced automatically.** A workout must not be interrupted because someone else put on a strap. The app does not even search while the paired strap is connected, because searching makes the fan drop it. If the paired strap has dropped out but is still transmitting, it is paired again rather than a stronger strap.

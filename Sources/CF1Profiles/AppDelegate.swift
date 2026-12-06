@@ -8,7 +8,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let store = ProfileStore()
     private lazy var transport = BluetoothTransport(prefs: prefs)
     private lazy var controller = SwitchController(store: store) { [unowned self] in self.transport }
-    private lazy var watcher = AppLaunchWatcher(prefs: prefs, controller: controller)
     private lazy var profilesWindow = ProfilesWindowController(store: store, controller: controller)
     private let strapWatcher = StrapWatcher()
     private let sleepBlocker = SleepBlocker()
@@ -42,14 +41,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             guard let self else { return }
             self.strapTriggers.handle(event, present: self.presentStraps)
         }
+        strapWatcher.onFanOn = { [weak self] in
+            guard let self else { return }
+            self.strapTriggers.fanTurnedOn(present: self.presentStraps)
+        }
         strapWatcher.onChange = { [weak self] in self?.menuController?.refresh() }
         strapWatcher.start()
 
-        watcher.start()
         if store.profiles.isEmpty {
             profilesWindow.show()      // first launch: nothing to switch between yet
-        } else if prefs.autoOnAppLaunch, watcher.isTriggerAppRunning {
-            controller.runAuto(reason: "training app already running at launch", retry: true)
         }
     }
 

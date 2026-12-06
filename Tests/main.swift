@@ -493,12 +493,25 @@ test("strap appears on its first advertisement and disappears after 60 s of sile
     check(p.reset() == [.disappeared(antID: 204518), .disappeared(antID: 227435)], "Bluetooth off → all gone")
 }
 
-func makeTriggers(_ name: String, autoOnStrap: Bool = true, preventSleep: Bool = true)
+test("fan counts as turned on after 2 minutes of silence, not after our own sessions") {
+    var f = FanPresence()
+    check(!f.isOn(at: 0), "unknown at start")
+    check(f.seen(at: 0) == true, "first advertisement since start")
+    check(f.seen(at: 1) == false, "advertising: already on")
+    check(f.seen(at: 45) == false, "silent 44 s while we were connected: still on")
+    check(f.isOn(at: 100), "on")
+    check(!f.isOn(at: 200), "off after 2 min of silence")
+    check(f.seen(at: 400) == true, "back after 355 s: turned on")
+    f.reset()
+    check(f.seen(at: 401) == true, "after Bluetooth was off: counts as turned on")
+}
+
+func makeTriggers(_ name: String, autoSwitch: Bool = true, preventSleep: Bool = true)
     -> (StrapTriggers, SwitchController, FakeFan, FakeScheduler, () -> Bool?) {
     let defaults = UserDefaults(suiteName: name)!
     defaults.removePersistentDomain(forName: name)
     let prefs = Preferences(defaults: defaults)
-    prefs.autoOnStrap = autoOnStrap
+    prefs.autoSwitch = autoSwitch
     prefs.preventSleep = preventSleep
     let store = ProfileStore(defaults: defaults)
     store.profiles = profiles
@@ -550,7 +563,7 @@ test("last strap taken off → no fan check, sleep allowed") {
 }
 
 test("unknown strap and disabled options are ignored") {
-    let (triggers, _, fan, scheduler, blocked) = makeTriggers("CF1StrapTest5", autoOnStrap: false, preventSleep: false)
+    let (triggers, _, fan, scheduler, blocked) = makeTriggers("CF1StrapTest5", autoSwitch: false, preventSleep: false)
     triggers.handle(.appeared(antID: lukasz.antID), present: [lukasz.antID])
     scheduler.advance(60)
     check(fan.connects == 0, "automatic switching off")
@@ -559,6 +572,37 @@ test("unknown strap and disabled options are ignored") {
     t2.handle(.appeared(antID: 999), present: [999])
     s2.advance(60)
     check(fan2.connects == 0 && blocked2() == false, "a stranger's strap changes nothing")
+}
+
+test("fan turned on while the wife already wears her strap → fan switches to her") {
+    let (triggers, controller, fan, scheduler, _) = makeTriggers("CF1StrapTest8")
+    fan.pairedID = lukasz.antID
+    fan.transmitting = [zona.antID: -50]
+    triggers.fanTurnedOn(present: [zona.antID])
+    scheduler.advance(60)
+    check(controller.lastResult?.outcome == .switched && fan.pairedID == zona.antID, "switched to wife")
+}
+
+test("fan turned on with nobody wearing a known strap, or automatic switching off → fan left alone") {
+    let (triggers, _, fan, scheduler, _) = makeTriggers("CF1StrapTest9")
+    triggers.fanTurnedOn(present: [])
+    triggers.fanTurnedOn(present: [999])
+    scheduler.advance(60)
+    check(fan.connects == 0, "no known strap: nothing to do")
+    let (t2, _, fan2, s2, _) = makeTriggers("CF1StrapTest10", autoSwitch: false)
+    t2.fanTurnedOn(present: [lukasz.antID])
+    s2.advance(60)
+    check(fan2.connects == 0, "automatic switching off")
+}
+
+test("fan turned on while both straps are on → the paired one is kept") {
+    let (triggers, controller, fan, scheduler, _) = makeTriggers("CF1StrapTest11")
+    fan.pairedID = lukasz.antID
+    fan.transmitting = [lukasz.antID: -80, zona.antID: -50]
+    triggers.fanTurnedOn(present: [lukasz.antID, zona.antID])
+    scheduler.advance(60)
+    check(controller.lastResult?.outcome == .unchanged && fan.pairedID == lukasz.antID, "Łukasz kept")
+    check(fan.commands.isEmpty, "no search: \(fan.commands.map(\.cmd))")
 }
 
 test("requests during a session run once it ends; bursts are merged") {

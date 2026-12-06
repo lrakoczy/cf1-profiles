@@ -101,49 +101,32 @@ final class ProfileStore {
 /// App settings.
 final class Preferences {
     private enum Key {
-        static let autoOnAppLaunch = "autoOnAppLaunch"
-        static let autoOnStrap = "autoOnStrap"
+        static let autoSwitch = "autoSwitch"
         static let preventSleep = "preventSleepWhileStrapWorn"
-        static let triggerApps = "triggerBundleIDs"
         static let fanIdentifier = "fanPeripheralIdentifier"
         static let fanName = "fanName"
     }
-
-    static let defaultTriggerApps = ["com.whoosh.whooshgame"]   // MyWhoosh
 
     private let defaults: UserDefaults
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
         defaults.register(defaults: [
-            Key.autoOnAppLaunch: true,
-            Key.autoOnStrap: true,
+            Key.autoSwitch: true,
             Key.preventSleep: true,
-            Key.triggerApps: Self.defaultTriggerApps,
         ])
     }
 
-    /// Run the automatic switch when one of `triggerApps` is launched.
-    var autoOnAppLaunch: Bool {
-        get { defaults.bool(forKey: Key.autoOnAppLaunch) }
-        set { defaults.set(newValue, forKey: Key.autoOnAppLaunch) }
-    }
-
-    /// Run the automatic switch when a known strap is put on or taken off.
-    var autoOnStrap: Bool {
-        get { defaults.bool(forKey: Key.autoOnStrap) }
-        set { defaults.set(newValue, forKey: Key.autoOnStrap) }
+    /// Run the automatic switch when a known strap is put on or taken off, or the fan is turned on.
+    var autoSwitch: Bool {
+        get { defaults.bool(forKey: Key.autoSwitch) }
+        set { defaults.set(newValue, forKey: Key.autoSwitch) }
     }
 
     /// Keep the Mac awake while a strap with a profile is transmitting.
     var preventSleep: Bool {
         get { defaults.bool(forKey: Key.preventSleep) }
         set { defaults.set(newValue, forKey: Key.preventSleep) }
-    }
-
-    var triggerApps: [String] {
-        get { defaults.stringArray(forKey: Key.triggerApps) ?? Self.defaultTriggerApps }
-        set { defaults.set(newValue, forKey: Key.triggerApps) }
     }
 
     /// CoreBluetooth identifier of the fan found last time (lets us connect without scanning).
@@ -158,6 +141,6 @@ final class Preferences {
     }
 
     var diagnosticDescription: String {
-        "autoOnAppLaunch=\(autoOnAppLaunch) autoOnStrap=\(autoOnStrap) preventSleep=\(preventSleep) triggerApps=\(triggerApps) fan=\(fanName ?? "-")"
+        "autoSwitch=\(autoSwitch) preventSleep=\(preventSleep) fan=\(fanName ?? "-")"
     }
 }

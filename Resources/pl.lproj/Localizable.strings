@@ -21,8 +21,8 @@
 "error.unauthorized" = "Brak dostępu do Bluetooth. Zezwól na niego w Ustawieniach systemowych → Prywatność i ochrona → Bluetooth.";
 "error.unsupported" = "Nieobsługiwane urządzenie: %@";
 "icon.description" = "CF1 Profiles";
-"menu.autoOnLaunch" = "Przełączaj automatycznie po uruchomieniu MyWhoosh";
-"menu.autoOnStrap" = "Przełączaj automatycznie po założeniu lub zdjęciu pasa";
+"menu.autoSwitch" = "Przełączaj automatycznie";
+"menu.autoSwitch.help" = "Sprawdza wentylator po założeniu lub zdjęciu pasa przez rowerzystę i po włączeniu wentylatora. Połączony pas nigdy nie jest zastępowany.";
 "menu.detect" = "Wykryj jeźdźca teraz";
 "menu.launchAtLogin" = "Uruchamiaj przy logowaniu";
 "menu.launchAtLogin.pending" = "Oczekuje na zgodę w Ustawieniach systemowych → Ogólne → Rzeczy otwierane podczas logowania";
