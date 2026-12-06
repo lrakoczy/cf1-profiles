@@ -5,6 +5,7 @@ A tiny macOS menu bar app (no Dock icon) for the **CYCplus F1** smart fan, for h
 - **macOS:** 14 Sonoma or later (15 Sequoia, 26 Tahoe, 27, …)
 - **Hardware:** Intel and Apple Silicon – one universal `.app`. Needs Bluetooth LE; no ANT+ adapter.
 - **Languages:** English (default) and Polish
+- **Raspberry Pi:** a separate project, [CF1 Profiles for Raspberry Pi](https://github.com/lrakoczy/cf1-profiles-pi), does the same as a service with a web page
 
 > [!WARNING]
 > The fan's Bluetooth protocol is not documented by CYCplus. CF1 Profiles sends the same bytes the CYCplus app sends (see [docs/PROTOCOL.md](docs/PROTOCOL.md)), but a fan firmware update may change them. Use at your own risk.
@@ -137,10 +138,6 @@ CF1 Profiles can run on both Macs at once, with the same profiles (same ANT+ IDs
 - **Both Macs stay awake** while a known strap they can hear is worn. On a MacBook on battery in another room, turn off *Keep the Mac Awake While a Strap Is Worn* if that matters.
 - A Mac far from the bike may hear a strap less well and think it was taken off; the check that follows keeps the connected strap.
 
-### On a Raspberry Pi
-
-[`pi/`](pi/README.md) has the same switcher as a Linux service with a web page, for a Raspberry Pi left on near the trainer.
-
 ### Running on another Mac
 
 The app is ad-hoc signed, not notarized. On macOS 15 and later, try to open it once, then System Settings → Privacy & Security → **Open Anyway**. On macOS 14, right-click → **Open**. Or:
@@ -238,7 +235,6 @@ docs/PROTOCOL.md             the fan's Bluetooth protocol
 docs/captures/               the fan's traffic from the PacketLogger captures of the CYCplus app
 packets/                     raw captures (not in git)
 tools/                       capture parser and Python prototype
-pi/                          the Raspberry Pi service and web page (Python)
 ```
 
 ## License
